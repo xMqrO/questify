@@ -1,0 +1,754 @@
+import "dotenv/config";
+import crypto from "node:crypto";
+import Database from "better-sqlite3";
+import {
+  Client, GatewayIntentBits, REST, Routes,
+  SlashCommandBuilder, EmbedBuilder, ActionRowBuilder,
+  ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder,
+  TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
+} from "discord.js";
+import { runAccount, listQuests, claimCompleted } from "./quest-core.js";
+import { runGameTime, runPlayedGames, runHypesquad } from "./badge-core.js";
+import { addQuestNotificationCommands, createQuestNotifications } from "./quest-notifications.js";
+
+const db = new Database(process.env.DB_PATH || "tokens.db");
+db.exec(`CREATE TABLE IF NOT EXISTS tokens (
+  user_id TEXT PRIMARY KEY,
+  blob TEXT NOT NULL,
+  added_at INTEGER NOT NULL
+)`);
+
+const KEY = crypto.createHash("sha256").update(process.env.TOKEN_KEY).digest();
+
+const enc = (t) => {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv("aes-256-gcm", KEY, iv);
+  const e = Buffer.concat([c.update(t, "utf8"), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), e]).toString("base64");
+};
+
+const dec = (b) => {
+  const buf = Buffer.from(b, "base64");
+  const d = crypto.createDecipheriv("aes-256-gcm", KEY, buf.subarray(0, 12));
+  d.setAuthTag(buf.subarray(12, 28));
+  return Buffer.concat([d.update(buf.subarray(28)), d.final()]).toString("utf8");
+};
+
+
+
+
+const queue = [];
+const running = new Set();
+const badgeRunning = new Set();
+const MAX_CONCURRENT = 4;
+
+
+
+const sessions = new Map();
+
+const STATUS_ICON = { active: "🟢", expired: "⚪", completed: "✅", upcoming: "🟡" };
+
+const PANEL_PAGE = 25;
+const PANEL_MAX_PAGES = 4; // Discord allows five component rows; one is buttons.
+
+function fmtDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "—";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
+}
+
+function questDetail(q) {
+  const bits = [q.type, fmtDuration(q.target)];
+  if (q.target > 0) bits.push(`${Math.min(100, Math.round((q.progress / q.target) * 100))}%`);
+  if (q.status === "completed") bits.push(q.claimed ? "claimed" : "unclaimed");
+  else if (!q.enrolled) bits.push("not enrolled");
+  return bits.join(" · ");
+}
+
+function chunkLines(lines, max = 1000) {
+  const chunks = [];
+  let cur = "";
+  for (const line of lines) {
+    if (!cur) cur = line;
+    else if (cur.length + 1 + line.length <= max) cur += `\n${line}`;
+    else { chunks.push(cur); cur = line; }
+  }
+  if (cur) chunks.push(cur);
+  return chunks;
+}
+
+function buildPanel(sid) {
+  const s = sessions.get(sid);
+  if (!s) return null;
+
+  const activeLines = s.quests.map(
+    (q) => `${s.selected.has(q.id) ? "✅" : "⬜"} **${q.name}** — ${questDetail(q)}`,
+  );
+
+  let desc = `**Selectable (${s.quests.length}):**\n${activeLines.join("\n")}`;
+  if (desc.length > 3900) desc = `${desc.slice(0, 3890)}…`;
+
+  const groups = [
+    ["Completed", s.all.filter((q) => q.status === "completed")],
+    ["Upcoming", s.all.filter((q) => q.status === "upcoming")],
+    ["Expired", s.all.filter((q) => q.status === "expired")],
+  ];
+
+  const embed = new EmbedBuilder()
+    .setTitle(`Quests — ${s.quests.length} ready / ${s.all.length} total`)
+    .setDescription(desc)
+    .setColor(0x5865f2)
+    .setFooter({
+      text: `Everything Discord exposes for this account (+${s.excludedCount} excluded). Toggle, then Run selected or Run all.`,
+    });
+
+  for (const [label, group] of groups) {
+    if (!group.length) continue;
+    const lines = group.map((q) => `${STATUS_ICON[q.status] ?? "•"} ${q.name} — ${questDetail(q)}`);
+    for (const [idx, chunk] of chunkLines(lines).entries()) {
+      if ((embed.data.fields?.length ?? 0) >= 25) break;
+      embed.addFields({
+        name: idx ? `${label} (cont.)` : `${label} (${group.length})`,
+        value: chunk,
+        inline: false,
+      });
+    }
+  }
+
+  const components = [];
+  if (s.quests.length) {
+    const pages = [];
+    for (let i = 0; i < s.quests.length && pages.length < PANEL_MAX_PAGES; i += PANEL_PAGE) {
+      pages.push(s.quests.slice(i, i + PANEL_PAGE));
+    }
+
+    for (const [page, quests] of pages.entries()) {
+      const select = new StringSelectMenuBuilder()
+        .setCustomId(`qsel:${sid}:${page}`)
+        .setPlaceholder(
+          pages.length > 1
+            ? `Toggle quests — page ${page + 1}/${pages.length}…`
+            : "Toggle quests to run…",
+        )
+        .setMinValues(0)
+        .setMaxValues(quests.length)
+        .addOptions(
+          quests.map((q) =>
+            new StringSelectMenuOptionBuilder()
+              .setLabel(q.name.slice(0, 100))
+              .setValue(q.id)
+              .setDescription(questDetail(q).slice(0, 100))
+              .setDefault(s.selected.has(q.id)),
+          ),
+        );
+      components.push(new ActionRowBuilder().addComponents(select));
+    }
+  }
+
+  components.push(
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`qrun:${sid}`).setLabel("Run selected").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId(`qrunall:${sid}`).setLabel("Run all").setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId(`qall:${sid}`).setLabel("Select all").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`qclr:${sid}`).setLabel("Clear").setStyle(ButtonStyle.Secondary),
+    ),
+  );
+
+  return { embeds: [embed], components };
+}
+
+function pump(client) {
+  while (queue.length && running.size < MAX_CONCURRENT) {
+    const job = queue.shift();
+    running.add(job.userId);
+
+    (async () => {
+      const user = await client.users.fetch(job.userId).catch(() => null);
+      const log = (m) => {
+        console.log(`[${job.userId}] ${m}`);
+        user?.send({ content: `\`${m}\`` }).catch(() => {});
+      };
+
+      try {
+        const results = await runAccount({ token: job.token, log, onlyIds: job.onlyIds });
+        const done = results.filter((r) => r.status === "claimed").length;
+        const manual = results.filter((r) => r.status === "needs_manual");
+
+        await user?.send({
+          content:
+            `Finished. ${done} claimed.` +
+            (manual.length
+              ? `\nClaim manually: ${manual.map((m) => `https://discord.com/quests/${m.id}`).join("\n")}`
+              : ""),
+        }).catch(() => {});
+      } catch (e) {
+        if (e.fatal) {
+          await user?.send("Your token is dead - re-link with `/quests link`.").catch(() => {});
+        } else {
+          await user?.send(`Run failed: ${e.message}`).catch(() => {});
+        }
+      } finally {
+        running.delete(job.userId);
+        pump(client);
+      }
+    })();
+  }
+}
+
+
+
+
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+
+const pollMinutes = Number(process.env.QUEST_POLL_MINUTES ?? 5);
+if (!Number.isFinite(pollMinutes) || pollMinutes < 1 || pollMinutes > 60) {
+  throw new Error("QUEST_POLL_MINUTES must be between 1 and 60.");
+}
+const questNotifications = createQuestNotifications({
+  db, client, decodeToken: dec, intervalMs: Math.round(pollMinutes * 60_000),
+});
+
+const rest = new REST({ version: "10" }).setToken(process.env.BOT_TOKEN);
+
+function questCommandData() {
+  return addQuestNotificationCommands(new SlashCommandBuilder()
+    .setName("quests")
+    .setDescription("Manage Discord quests and server-wide new quest alerts")
+    .addSubcommand((s) => s.setName("link").setDescription("Submit your token"))
+    .addSubcommand((s) => s.setName("run").setDescription("Start a run now"))
+    .addSubcommand((s) => s.setName("claim").setDescription("Claim rewards for completed quests"))
+    .addSubcommand((s) => s.setName("unlink").setDescription("Delete your stored token")))
+    .toJSON();
+}
+
+function helpCommandData() {
+  return new SlashCommandBuilder()
+    .setName("help")
+    .setDescription("Show the Questify help panel")
+    .toJSON();
+}
+
+function gametimeCommandData() {
+  return new SlashCommandBuilder()
+    .setName("gametime")
+    .setDescription("Forge game-time hours across many games")
+    .addNumberOption((o) => o.setName("hours").setDescription("Total hours to forge").setRequired(true).setMinValue(1).setMaxValue(100000))
+    .addIntegerOption((o) => o.setName("games").setDescription("Number of games").setRequired(false).setMinValue(1).setMaxValue(2000))
+    .toJSON();
+}
+
+function playedCommandData() {
+  return new SlashCommandBuilder()
+    .setName("played")
+    .setDescription("Forge played-game sessions")
+    .addIntegerOption((o) => o.setName("games").setDescription("Number of games").setRequired(true).setMinValue(1).setMaxValue(2000))
+    .addNumberOption((o) => o.setName("hours").setDescription("Hours per game").setRequired(true).setMinValue(0.5).setMaxValue(100))
+    .toJSON();
+}
+
+function hypesquadCommandData() {
+  return new SlashCommandBuilder()
+    .setName("hypesquad")
+    .setDescription("Set your HypeSquad house")
+    .addStringOption((o) =>
+      o
+        .setName("house")
+        .setDescription("HypeSquad house")
+        .setRequired(true)
+        .addChoices(
+          { name: "Bravery", value: "bravery" },
+          { name: "Brilliance", value: "brilliance" },
+          { name: "Balance", value: "balance" },
+        ),
+    )
+    .toJSON();
+}function commandData() {
+  return [questCommandData(), helpCommandData(), gametimeCommandData(), playedCommandData(), hypesquadCommandData(), checkCommandData()];
+}
+
+function checkCommandData() {
+  return new SlashCommandBuilder()
+    .setName("check")
+    .setDescription("Check all the active Discord quests this account has")
+    .toJSON();
+}
+
+async function registerGuild(guildId) {
+  await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID, guildId), {
+    body: commandData(),
+  });
+}
+
+client.once("ready", async () => {
+  questNotifications.monitor.start();
+  
+  await rest.put(Routes.applicationCommands(process.env.CLIENT_ID), { body: [] }).catch(() => {});
+
+  let ok = 0;
+  for (const g of client.guilds.cache.values()) {
+    try {
+      await registerGuild(g.id);
+      ok++;
+    } catch (e) {
+      console.error(`[register] ${g.id}: ${e.message}`);
+    }
+  }
+
+  console.log(`ready as ${client.user.tag} - commands registered in ${ok} guild(s)`);
+});
+
+client.on("guildDelete", (guild) => {
+  questNotifications.monitor.disable(guild.id, "Bot was removed from the server.");
+});
+
+client.on("guildCreate", async (g) => {
+  await registerGuild(g.id).catch((e) => console.error(`[register] ${g.id}: ${e.message}`));
+});
+
+client.on("interactionCreate", async (i) => {
+  if (!i.isChatInputCommand()) return;
+
+  if (i.commandName === "quests" && i.options.getSubcommandGroup(false) === "notify") {
+    return questNotifications.handleCommand(i);
+  }
+
+  if (i.commandName === "help") {
+    const embed = new EmbedBuilder()
+      .setAuthor({ name: "Questify", iconURL: client.user?.displayAvatarURL?.() })
+      .setTitle("✦ Questify Help Panel")
+      .setDescription(
+        "Automate your Discord quests headlessly — game, stream, video, activity & achievement. " +
+        "No Discord client involved; everything runs over plain HTTP against discord.com/api/v9.",
+      )
+      .setColor(0x7c5cff)
+      .setThumbnail(client.user?.displayAvatarURL?.({ size: 256 }) ?? null)
+      .addFields(
+        {
+          name: "🚀 Getting started",
+          value:
+            "1. `/quests link` → paste your **Authorization** token (DevTools → Network → any request → Authorization header).\n" +
+            "2. `/quests run` → pick quests, then **Run selected**.\n" +
+            "3. `/quests claim` → claim rewards once quests finish.\n" +
+            "Revoke anytime: Discord → Settings → Devices.",
+          inline: false,
+        },
+        {
+          name: "📜 Commands",
+          value:
+            "`/quests link` — store your token (AES-256-GCM encrypted)\n" +
+            "`/quests run` — open the quest selection panel\n" +
+            "`/quests claim` — claim completed-but-unclaimed rewards\n" +
+            "`/quests unlink` — delete your stored token\n" +
+            "`/quests notify enable|disable|status` — server role alerts (Manage Server)\n" +
+            "`/badges name:...` — forge game-time / played-games / HypeSquad badges\n" +
+            "`/help` — show this panel",
+          inline: false,
+        },
+        {
+          name: "🎮 Quest types",
+          value:
+            "🟢 **Game / Stream / Activity** — heartbeat every ~20s\n" +
+            "🎬 **Video** — ramps progress to target\n" +
+            "🏆 **Achievement** — OAuth → proxy-tickets → discordsays chain",
+          inline: true,
+        },
+        {
+          name: "🛡️ Safety & privacy",
+          value:
+            "• Tokens encrypted at rest (AES-256-GCM)\n" +
+            "• Runs are serial per token (~50 req/s global cap)\n" +
+            "• Global concurrency capped at 4\n" +
+            "• Captcha claims reported back as `needs_manual`",
+          inline: true,
+        },
+        {
+          name: "💡 Tips",
+          value:
+            "• Every quest Discord reports is listed; toggle them, then **Run selected**.\n" +
+            "• **Run all** queues every ready quest at once; **Select all / Clear** tune the selection.\n" +
+            "• Progress & results arrive by DM.\n" +
+            "• Dead token? Re-link with `/quests link`.",
+          inline: false,
+        },
+      )
+      .setFooter({ text: "Questify • help panel • tokens never leave encrypted storage" })
+      .setTimestamp();
+
+    return i.reply({ embeds: [embed] });
+  }
+
+  if (i.commandName === "gametime") {
+    const row = db.prepare("SELECT blob FROM tokens WHERE user_id = ?").get(i.user.id);
+    if (!row) return i.reply({ ephemeral: true, content: "No token stored. Use `/quests link`." });
+    if (badgeRunning.has(i.user.id)) return i.reply({ ephemeral: true, content: "A badge task is already running for you." });
+
+    const token = dec(row.blob);
+    const hours = i.options.getNumber("hours") ?? 6000;
+    const games = i.options.getInteger("games") ?? 250;
+    const user = await client.users.fetch(i.user.id).catch(() => null);
+    const log = (m) => { console.log(`[badge:${i.user.id}] ${m}`); user?.send({ content: `\`${m}\`` }).catch(() => {}); };
+
+    badgeRunning.add(i.user.id);
+    await i.reply({ ephemeral: true, embeds: [new EmbedBuilder().setTitle("Game Time badge").setDescription(`Forging **${hours}** hours across **${games}** games.\nProgress arrives by DM.`).setColor(0x5865f2).setTimestamp()] });
+
+    (async () => {
+      try {
+        const res = await runGameTime({ token, hours, games, log });
+        await user?.send({ embeds: [new EmbedBuilder().setTitle("Game Time - done").setDescription(`Forged **${res.forged}/${res.total}** games - **${res.credited.toFixed(0)}h** accepted.`).setColor(0x57f287).setTimestamp()] }).catch(() => {});
+      } catch (e) {
+        if (e.fatal) { db.prepare("DELETE FROM tokens WHERE user_id = ?").run(i.user.id); await user?.send("Your token is dead - re-link with `/quests link`.").catch(() => {}); }
+        else await user?.send(`Game Time failed: ${e.message}`).catch(() => {});
+      } finally { badgeRunning.delete(i.user.id); }
+    })();
+    return;
+  }
+
+  if (i.commandName === "played") {
+    const row = db.prepare("SELECT blob FROM tokens WHERE user_id = ?").get(i.user.id);
+    if (!row) return i.reply({ ephemeral: true, content: "No token stored. Use `/quests link`." });
+    if (badgeRunning.has(i.user.id)) return i.reply({ ephemeral: true, content: "A badge task is already running for you." });
+
+    const token = dec(row.blob);
+    const count = i.options.getInteger("games") ?? 125;
+    const hours = i.options.getNumber("hours") ?? 1.5;
+    const user = await client.users.fetch(i.user.id).catch(() => null);
+    const log = (m) => { console.log(`[badge:${i.user.id}] ${m}`); user?.send({ content: `\`${m}\`` }).catch(() => {}); };
+
+    badgeRunning.add(i.user.id);
+    await i.reply({ ephemeral: true, embeds: [new EmbedBuilder().setTitle("Played Games badge").setDescription(`Forging **${count}** games at **${hours}h** each.\nProgress arrives by DM.`).setColor(0x5865f2).setTimestamp()] });
+
+    (async () => {
+      try {
+        const res = await runPlayedGames({ token, count, hours, log });
+        await user?.send({ embeds: [new EmbedBuilder().setTitle("Played Games - done").setDescription(`Accepted **${res.claimed}/${res.total}** games.`).setColor(0x57f287).setTimestamp()] }).catch(() => {});
+      } catch (e) {
+        if (e.fatal) { db.prepare("DELETE FROM tokens WHERE user_id = ?").run(i.user.id); await user?.send("Your token is dead - re-link with `/quests link`.").catch(() => {}); }
+        else await user?.send(`Played Games failed: ${e.message}`).catch(() => {});
+      } finally { badgeRunning.delete(i.user.id); }
+    })();
+    return;
+  }
+
+  if (i.commandName === "hypesquad") {
+    const row = db.prepare("SELECT blob FROM tokens WHERE user_id = ?").get(i.user.id);
+    if (!row) return i.reply({ ephemeral: true, content: "No token stored. Use `/quests link`." });
+
+    const token = dec(row.blob);
+    const house = i.options.getString("house");
+    await i.deferReply({ ephemeral: true });
+    try {
+      const res = await runHypesquad(token, house);
+      return i.editReply({ embeds: [new EmbedBuilder().setTitle("HypeSquad").setDescription(`House set to **${house}**.`).addFields({ name: "Response", value: "```json\n" + JSON.stringify(res ?? {}, null, 2).slice(0, 1000) + "\n```" }).setColor(0x57f287).setTimestamp()] });
+    } catch (e) {
+      if (e.status === 401) { db.prepare("DELETE FROM tokens WHERE user_id = ?").run(i.user.id); return i.editReply("Your token is dead - re-link with `/quests link`."); }      return i.editReply(`HypeSquad failed: ${e.message}`);
+    }
+  }
+
+    if (i.commandName === "check") {
+    const row = db.prepare("SELECT blob FROM tokens WHERE user_id = ?").get(i.user.id);
+
+    if (!row) {
+      return i.reply({
+        ephemeral: true,
+        embeds: [new EmbedBuilder()
+          .setTitle("No account linked")
+          .setDescription("Use `/quests link` to attach your Discord account, then run `/check` again.")
+          .setColor(0xeeeeee)],
+      });
+    }
+
+    const token = dec(row.blob);
+    await i.deferReply({ ephemeral: true });
+
+    try {
+      const { items, excludedCount } = await listQuests(token);
+
+      const active = items.filter((q) => q.status === "active");
+      const completed = items.filter((q) => q.status === "completed");
+      const upcoming = items.filter((q) => q.status === "upcoming");
+      const expired = items.filter((q) => q.status === "expired");
+
+      const embed = new EmbedBuilder()
+        .setTitle(`Check — ${active.length} active / ${items.length} total`)
+        .setColor(0x5865f2)
+        .setFooter({
+          text: `All quests visible to this account (+${excludedCount} excluded). Run: /quests run · Claim: /quests claim`,
+        });
+
+      const line = (q) => `${STATUS_ICON[q.status] ?? "•"} **${q.name}** — ${questDetail(q)}`;
+      const sections = [
+        ["Active", active],
+        ["Upcoming", upcoming],
+        ["Completed", completed],
+        ["Expired", expired],
+      ];
+
+      for (const [label, group] of sections) {
+        if (!group.length) continue;
+        for (const [idx, chunk] of chunkLines(group.map(line)).entries()) {
+          if ((embed.data.fields?.length ?? 0) >= 25) break;
+          embed.addFields({
+            name: idx ? `${label} (cont.)` : `${label} (${group.length})`,
+            value: chunk,
+            inline: false,
+          });
+        }
+      }
+
+      if (!items.length) embed.setDescription("This account has no quests in its inventory right now.");
+
+      return i.editReply({ embeds: [embed] });
+    } catch (e) {
+      return i.editReply(`Check failed: ${e.message}`);
+    }
+  }
+
+if (i.commandName !== "quests") return;
+
+  if (i.options.getSubcommand() === "link") {
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId("link")
+        .setLabel("Submit token")
+        .setStyle(ButtonStyle.Primary),
+    );
+
+    return i.reply({
+      ephemeral: true,
+      embeds: [
+        new EmbedBuilder()
+          .setTitle("Link your account")
+          .setDescription(
+            "DevTools -> Network -> any request -> **Authorization** header.\n\n" +
+            "Press the button and paste it. Stored AES-256-GCM encrypted.\n" +
+            "Revoke anytime via Discord -> Settings -> Devices.",
+          )
+          .setColor(0x5865f2),
+      ],
+      components: [row],
+    });
+  }
+
+  if (i.options.getSubcommand() === "unlink") {
+    questNotifications.monitor.disableForSource(i.user.id, "Monitoring account was unlinked. Re-link and enable alerts again.");
+    db.prepare("DELETE FROM tokens WHERE user_id = ?").run(i.user.id);
+    return i.reply({ ephemeral: true, content: "Token deleted. Any quest monitors using your account were disabled." });
+  }
+
+
+  if (i.options.getSubcommand() === "claim") {
+    const row = db.prepare("SELECT blob FROM tokens WHERE user_id = ?").get(i.user.id);
+    if (!row) {
+      return i.reply({ ephemeral: true, content: "No token stored. Use `/quests link`." });
+    }
+
+    await i.deferReply({ ephemeral: true });
+
+    let results;
+    try {
+      results = await claimCompleted(dec(row.blob));
+    } catch (e) {
+      return i.editReply(`Claim failed: ${e.message}`);
+    }
+
+    if (!results.length) {
+      return i.editReply("No completed-but-unclaimed quests.");
+    }
+
+    const claimed = results.filter((r) => r.status === "claimed").length;
+    const manual = results.filter((r) => r.status === "needs_manual");
+
+    return i.editReply({
+      content:
+        `Claimed **${claimed}**.` +
+        (manual.length
+          ? `\n\nCaptcha — claim these in the app:\n${manual
+              .map((m) => `https://discord.com/quests/${m.id}`)
+              .join("\n")}`
+          : ""),
+    });
+  }
+
+    if (i.options.getSubcommand() === "run") {
+    const row = db.prepare("SELECT blob FROM tokens WHERE user_id = ?").get(i.user.id);
+    if (!row) {
+      return i.reply({ ephemeral: true, content: "No token stored. Use `/quests link`." });
+    }
+    if (running.has(i.user.id)) {
+      return i.reply({ ephemeral: true, content: "Already running." });
+    }
+
+    const token = dec(row.blob);
+    let items, excludedCount;
+    try {
+      ({ items, excludedCount } = await listQuests(token));
+    } catch (e) {
+      return i.reply({ ephemeral: true, content: `Couldn't load quests: ${e.message}` });
+    }
+
+    if (!items.length) {
+      return i.reply({ ephemeral: true, content: "No quests found for this account." });
+    }
+
+    const selectable = items.filter((q) => q.runnable);
+    if (!selectable.length) {
+      const counts = items.reduce((a, q) => ((a[q.status] = (a[q.status] || 0) + 1), a), {});
+      const lines = items.map((q) => `${STATUS_ICON[q.status] ?? "•"} ${q.name} — ${questDetail(q)}`);
+      return i.reply({
+        ephemeral: true,
+        embeds: [
+          new EmbedBuilder()
+            .setTitle(`Quests — 0 ready / ${items.length} total`)
+            .setColor(0x5865f2)
+            .setDescription(lines.join("\n").slice(0, 4000))
+            .addFields({
+              name: "Why nothing to run?",
+              value:
+                `Active: ${counts.active || 0} · Completed: ${counts.completed || 0} · ` +
+                `Expired: ${counts.expired || 0} · Upcoming: ${counts.upcoming || 0}\n` +
+                (counts.completed ? "Use `/quests claim` to claim completed rewards.\n" : "") +
+                (counts.upcoming ? "Some quests haven't started yet — check back later.\n" : "") +
+                (counts.expired ? "Expired quests can no longer be completed.\n" : ""),
+              inline: false,
+            })
+            .setFooter({ text: `Nothing to run right now (+${excludedCount} excluded).` }),
+        ],
+      });
+    }
+
+    const sid = crypto.randomUUID();
+    sessions.set(sid, {
+      userId: i.user.id,
+      token,
+      quests: selectable,
+      selected: new Set(selectable.map((q) => q.id)),
+      all: items,
+      excludedCount,
+    });
+    setTimeout(() => sessions.delete(sid), 10 * 60_000).unref?.();
+
+    return i.reply({ ephemeral: true, ...buildPanel(sid) });
+  }
+});
+
+client.on("interactionCreate", async (i) => {
+  if (!i.isButton() || i.customId !== "link") return;
+
+  const modal = new ModalBuilder().setCustomId("token").setTitle("Your token");
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder()
+        .setCustomId("value")
+        .setLabel("Authorization token")
+        .setStyle(TextInputStyle.Paragraph)
+        .setRequired(true)
+        .setMaxLength(200),
+    ),
+  );
+
+  await i.showModal(modal);
+
+  const sub = await i.awaitModalSubmit({
+    time: 300_000,
+    filter: (m) => m.customId === "token",
+  }).catch(() => null);
+
+  if (!sub) return;
+
+  const token = sub.fields.getTextInputValue("value").trim();
+
+  try {
+    const me = await fetch("https://discord.com/api/v9/users/@me", {
+      headers: { Authorization: token },
+    });
+
+    if (!me.ok) throw new Error("invalid token");
+    const data = await me.json();
+    questNotifications.monitor.disableForSource(i.user.id, "Monitoring account was re-linked. Enable quest alerts again to take a fresh baseline.");
+
+    db.prepare(
+      "INSERT INTO tokens (user_id, blob, added_at) VALUES (?, ?, ?) " +
+      "ON CONFLICT(user_id) DO UPDATE SET blob = excluded.blob, added_at = excluded.added_at",
+    ).run(i.user.id, enc(token), Date.now());
+
+    await sub.reply({
+      ephemeral: true,
+      content: `Linked as **${data.username}**. Run with \`/quests run\`. If this account supplied server alerts, re-enable them with \`/quests notify enable\`.`,
+    });
+  } catch {
+    await sub.reply({ ephemeral: true, content: "Token rejected - check you copied the whole value." });
+  }
+});
+
+client.on("interactionCreate", async (i) => {
+  const id = i.isStringSelectMenu() || i.isButton() ? i.customId : null;
+  if (!id || !/^q(sel|runall|run|all|clr):/.test(id)) return;
+
+  const [kind, sid, pagePart] = id.split(":");
+  const s = sessions.get(sid);
+  if (!s || s.userId !== i.user.id) {
+    return i.reply({ ephemeral: true, content: "This menu expired. Run `/quests run` again." });
+  }
+
+  if (kind === "qsel") {
+    const page = Number(pagePart) || 0;
+    const start = page * PANEL_PAGE;
+    for (const q of s.quests.slice(start, start + PANEL_PAGE)) s.selected.delete(q.id);
+    for (const value of i.values) s.selected.add(value);
+    return i.update(buildPanel(sid));
+  }
+
+  if (kind === "qall") {
+    s.selected = new Set(s.quests.map((q) => q.id));
+    return i.update(buildPanel(sid));
+  }
+
+  if (kind === "qclr") {
+    s.selected.clear();
+    return i.update(buildPanel(sid));
+  }
+
+  const onlyIds = kind === "qrunall"
+    ? new Set(s.quests.map((q) => q.id))
+    : new Set(s.selected);
+
+  if (!onlyIds.size) {
+    return i.reply({ ephemeral: true, content: "Select at least one quest first." });
+  }
+  if (running.has(i.user.id)) {
+    return i.reply({ ephemeral: true, content: "Already running." });
+  }
+
+  queue.push({ userId: i.user.id, token: s.token, onlyIds });
+  sessions.delete(sid);
+  pump(client);
+
+  return i.update({
+    embeds: [
+      new EmbedBuilder()
+        .setColor(0x57f287)
+        .setDescription(`Queued **${onlyIds.size}** quest(s). Progress arrives by DM.`),
+    ],
+    components: [],
+  });
+});
+
+let shuttingDown = false;
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const deadline = setTimeout(() => process.exit(1), 30_000);
+  deadline.unref();
+  await questNotifications.monitor.stop();
+  client.destroy();
+  db.close();
+  process.exit(0);
+}
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
+
+client.login(process.env.BOT_TOKEN);
+
+
