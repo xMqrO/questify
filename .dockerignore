@@ -1,0 +1,12 @@
+node_modules
+.env
+.env.*
+tokens.db
+tokens.db-*
+tokens.db.*
+*.db
+*.db-*
+*.log
+.git
+.freebuff
+test
