@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Discord</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 127 96'%3E%3Cpath fill='%235865f2' d='M107.7 8A105 105 0 0 0 81.7 0a74 74 0 0 0-3.4 6.9 97 97 0 0 0-29.4 0A74 74 0 0 0 45.4 0a105 105 0 0 0-26 8C3 40-2 71 1 101a106 106 0 0 0 32 16 78 78 0 0 0 6.8-11 68 68 0 0 1-10.7-5.2l2.6-2a75 75 0 0 0 64.6 0l2.6 2a68 68 0 0 1-10.7 5.2 78 78 0 0 0 6.8 11 106 106 0 0 0 32-16c4-35-6-66-20-93zM42 78c-6 0-11-6-11-13s5-13 11-13 11 6 11 13-5 13-11 13zm43 0c-6 0-11-6-11-13s5-13 11-13 11 6 11 13-5 13-11 13z'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,opsz,wght@0,6..12,300..900;1,6..12,300..900&display=swap" rel="stylesheet">
 <style>
   :root {
     --rail: #1e1f22;
@@ -26,7 +29,7 @@
     --yellow: #f0b232;
     --link: #00a8fc;
     --radius: 8px;
-    --font: "gg sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font: "Nunito Sans", "gg sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
   }
   * { box-sizing: border-box; }
@@ -404,6 +407,106 @@
   .tdetail .f .v.mono { font-family: var(--mono); font-size: 11.5px; }
   .tempty { padding: 24px; color: var(--muted); }
 
+  /* ---------------- member profile popout ---------------- */
+  .ppop {
+    position: fixed; z-index: 95; width: 340px; background: #232428; border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.6); border: 1px solid #1a1b1e;
+    display: none; overflow-y: auto; overflow-x: hidden; max-height: calc(100vh - 24px);
+    animation: ppopIn .16s ease-out;
+  }
+  .ppop.show { display: block; }
+  @keyframes ppopIn { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+  .ppop .pbanner { height: 64px; background: #5865f2; overflow: hidden; }
+  .ppop .pbody { padding: 0 16px 16px; }
+  .ppop .pav {
+    width: 84px; height: 84px; border-radius: 50%; margin-top: -42px; border: 6px solid #232428;
+    background: #5865f2; overflow: hidden; position: relative; z-index: 1;
+  }
+  .ppop .pav img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ppop .pnm { margin-top: 10px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .ppop .pnm b { font-size: 20px; font-weight: 800; color: var(--strong); line-height: 1.25; word-break: break-word; }
+  .ppop .pbot { background: var(--brand); color: #fff; font-size: 9.5px; font-weight: 700; padding: 2px 4px; border-radius: 3px; letter-spacing: .02em; }
+  .ppop .phandle { font-size: 13px; color: var(--muted); margin-top: 2px; word-break: break-all; }
+  .ppop .pmeta { margin-top: 14px; display: grid; gap: 9px; }
+  .ppop .pmeta .pk { font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
+  .ppop .pmeta .pv { font-size: 12.5px; color: var(--text); margin-top: 1px; word-break: break-word; }
+  .ppop .psect { margin-top: 16px; padding-top: 14px; border-top: 1px solid #1a1b1e; }
+  .ppop .psect .ph {
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+    font-weight: 700; display: flex; align-items: center; gap: 6px; margin-bottom: 8px;
+  }
+  .ppop .psect .ph .cnt { background: #1e1f22; color: var(--muted); border-radius: 8px; padding: 0 6px; font-size: 10px; letter-spacing: 0; }
+  .ppop .roles { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rpill {
+    display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+    background: #1e1f22; border: 1px solid #2e3035; border-radius: 4px; padding: 3px 5px 3px 7px;
+    font-size: 12px; color: var(--text);
+  }
+  .rpill .rdot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .rpill .rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rpill .rm {
+    width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    background: #3f4147; color: #c7ccd4; font-size: 10px; line-height: 1; transition: background .12s, color .12s;
+  }
+  .rpill .rm:hover { background: var(--red); color: #fff; }
+  .ppop .emptyroles { font-size: 12px; color: var(--muted-2); }
+  .ppop .addwrap { margin-top: 10px; }
+  .ppop .addbtn {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
+    color: var(--text); background: #1e1f22; border: 1px dashed #4e5058; border-radius: 4px; padding: 5px 9px;
+  }
+  .ppop .addbtn:hover { border-color: var(--brand); color: var(--strong); background: #26282d; }
+  .ppop .roledrop { margin-top: 8px; background: #1e1f22; border: 1px solid #111214; border-radius: 6px; overflow: hidden; }
+  .ppop .roledrop input {
+    width: 100%; background: #111214; border: 0; outline: none; color: var(--text);
+    padding: 8px 10px; font-size: 12.5px; border-bottom: 1px solid #1a1b1e;
+  }
+  .ppop .rlist { max-height: 200px; overflow-y: auto; padding: 4px; }
+  .ppop .rrow {
+    display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+    padding: 6px 8px; border-radius: 4px; font-size: 12.5px; color: var(--text);
+  }
+  .ppop .rrow:hover { background: #35373c; }
+  .ppop .rrow .rdot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .ppop .rrow .rname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ppop .rrow .rcheck { color: var(--green); font-size: 12px; opacity: 0; flex: none; }
+  .ppop .rrow.on .rcheck { opacity: 1; }
+  .ppop .rrow.locked { opacity: .45; cursor: not-allowed; }
+  .ppop .rrow.locked:hover { background: transparent; }
+  .ppop .rrow .rtag { font-size: 8.5px; color: var(--muted); border: 1px solid #4e5058; border-radius: 3px; padding: 0 3px; text-transform: uppercase; letter-spacing: .03em; flex: none; }
+  .ppop .rnone { padding: 10px; color: var(--muted-2); font-size: 12px; }
+  .ppop .pnote { margin-top: 10px; font-size: 11.5px; color: var(--yellow); line-height: 1.45; }
+  .ppop .pclose {
+    position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%;
+    background: rgba(0,0,0,.4); color: #d6d9dd; display: grid; place-items: center; font-size: 11px; z-index: 2;
+  }
+  .ppop .pclose:hover { background: rgba(0,0,0,.6); color: #fff; }
+  .ppop .pskel { padding: 18px 16px; color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .ppop .pskel .spin {
+    width: 13px; height: 13px; border-radius: 50%; border: 2px solid #4e5058; border-top-color: var(--brand);
+    animation: spin .7s linear infinite; flex: none;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .msg .avatar, .msg .meta .name { cursor: pointer; }
+  .msg .meta .name:hover { text-decoration: underline; }
+
+  /* ---------------- splash ---------------- */
+  #splash {
+    position: fixed; inset: 0; z-index: 400; background: radial-gradient(60% 60% at 50% 35%, #3a3f63, #1a1b1e 70%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #fff; transition: opacity .35s ease, visibility .35s; text-align: center; padding: 24px;
+  }
+  #splash.out { opacity: 0; visibility: hidden; }
+  #splash .logo { width: 66px; height: 50px; color: var(--brand); animation: pop .55s cubic-bezier(.2,.9,.3,1.2); }
+  #splash h2 { margin: 20px 0 10px; font-size: 12.5px; letter-spacing: .16em; color: #b9bbbe; font-weight: 800; }
+  #splash p { margin: 0; max-width: 470px; font-size: 15px; color: #dbdee1; line-height: 1.65; }
+  #splash .key {
+    background: #2b2d31; border: 1px solid #111214; border-bottom-width: 2px; border-radius: 4px;
+    padding: 2px 7px; font-family: var(--mono); font-size: 12px; color: #fff; margin: 0 1px;
+  }
+  @keyframes pop { from { transform: scale(.55); opacity: 0; } }
+
   /* popovers / modals */
   .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; place-items: center; z-index: 100; }
   .backdrop.show { display: grid; }
@@ -456,14 +559,114 @@
 
   @media (max-width: 1100px) { .members { width: 200px; flex-basis: 200px; } }
   @media (max-width: 860px) {
-    .members { display: none; }
+    .members {
+      position: fixed; top: 48px; right: 0; bottom: 0; width: 216px; flex-basis: 216px;
+      z-index: 70; box-shadow: -10px 0 26px rgba(0,0,0,.35);
+    }
     .sidebar { width: 200px; flex-basis: 200px; }
     .rail { width: 60px; flex-basis: 60px; }
     .console { left: 60px; }
   }
+
+  /* ---------------- light theme ---------------- */
+  body.light {
+    --rail: #e4e5e9;
+    --sidebar: #f2f3f5;
+    --sidebar-2: #e9eaed;
+    --chat: #ffffff;
+    --chat-hover: #f5f6f8;
+    --input: #e4e5e9;
+    --input-2: #ebedef;
+    --line: #dcdee1;
+    --text: #2e3338;
+    --strong: #060607;
+    --muted: #5c5e66;
+    --muted-2: #7f848e;
+    --link: #006ce7;
+  }
+  body.light .rail .sep { background: #cfd1d5; }
+  body.light .rail .g { background: #ffffff; color: #313338; }
+  body.light .rail .g .pill { background: #060607; }
+  body.light .guildhead:hover,
+  body.light .ch:hover,
+  body.light .iconbtn:hover,
+  body.light .iconbtn.on,
+  body.light .member:hover,
+  body.light .trow:hover,
+  body.light .actions button:hover,
+  body.light .emojipick button:hover,
+  body.light .ppop .rrow:hover { background: #e4e5e9; }
+  body.light .ch.active { background: #d8d9dd; color: #060607; }
+  body.light .ch.active svg { color: #060607; }
+  body.light .guildhead,
+  body.light .topbar { border-bottom-color: #dcdee1; box-shadow: none; }
+  body.light .iconbtn,
+  body.light .actions button,
+  body.light .composer .plus,
+  body.light .composer .emoji { color: #5c5e66; }
+  body.light .welcome .circle { background: #e4e5e9; color: #5c5e66; }
+  body.light .actions { border-color: #dcdee1; }
+  body.light .msg .content .mention { background: #e3e5fb; color: #4752c4; }
+  body.light .msg .content .mention:hover { color: #fff; }
+  body.light .msg .content code.inline { background: #f2f3f5; color: #c0353b; }
+  body.light .msg .content pre { background: #f2f3f5; border-color: #e4e5e9; }
+  body.light .msg .content blockquote { border-left-color: #c9ccd1; }
+  body.light .msg .content .spoiler { background: #c9ccd1; }
+  body.light .msg .content .spoiler.open { background: #e4e5e9; }
+  body.light .replies .line { border-color: #c9ccd1; }
+  body.light .reaction { background: #f2f3f5; }
+  body.light .reaction.me { background: #e3e5fb; color: #4752c4; }
+  body.light .attprev .chip { background: #f2f3f5; border-color: #dcdee1; }
+  body.light .attprev .chip .x { background: #e4e5e9; color: #313338; }
+  body.light .filecard,
+  body.light .embed { background: #f2f3f5; border-color: #e4e5e9; }
+  body.light .embed pre { background: #e9eaed; }
+  body.light .gcard .gi { background: #e4e5e9; color: #313338; }
+  body.light .btn.ghost { background: #d8d9dd; color: #313338; }
+  body.light .btn.ghost:hover { background: #cfd1d5; }
+  body.light .tcard,
+  body.light .tlist { background: #f2f3f5; }
+  body.light .tlist { border: 1px solid #e4e5e9; }
+  body.light .trow { border-bottom-color: #e4e5e9; }
+  body.light .ttok code { background: #e4e5e9; color: #5c5e66; }
+  body.light .ttok code.revealed { color: #2e3338; }
+  body.light .tdetail { background: #e9eaed; border-bottom-color: #dcdee1; }
+  body.light .mini { background: #d8d9dd; color: #313338; }
+  body.light .mini:hover { background: #cfd1d5; }
+  body.light .mini.blue { background: var(--brand); color: #fff; }
+  body.light .mini.blue:hover { background: var(--brand-hover); }
+  body.light .mini.red { background: #d83c3e; color: #fff; }
+  body.light .mini.red:hover { background: #c0353b; }
+  body.light .ppop { background: #f2f3f5; border-color: #dcdee1; box-shadow: 0 12px 32px rgba(0,0,0,.18); }
+  body.light .ppop .pav { border-color: #f2f3f5; }
+  body.light .ppop .psect { border-top-color: #dcdee1; }
+  body.light .ppop .psect .ph .cnt,
+  body.light .rpill { background: #e4e5e9; }
+  body.light .rpill { border-color: #d3d6da; }
+  body.light .rpill .rm { background: #c9ccd1; color: #313338; }
+  body.light .ppop .addbtn { background: #e4e5e9; border-color: #b8bcc2; }
+  body.light .ppop .addbtn:hover { background: #d8d9dd; }
+  body.light .ppop .roledrop { background: #e9eaed; border-color: #dcdee1; }
+  body.light .ppop .roledrop input { background: #f7f8fa; border-bottom-color: #dcdee1; }
+  body.light .ppop .rrow .rtag { border-color: #b8bcc2; }
+  body.light .ppop .pskel .spin { border-color: #c9ccd1; border-top-color: var(--brand); }
+  body.light .ppop .pnote { color: #9a5b00; }
+  body.light .modal { background: #ffffff; box-shadow: 0 8px 30px rgba(0,0,0,.2); }
+  body.light .emojipick { background: #ffffff; border-color: #dcdee1; }
+  body.light ::-webkit-scrollbar-thumb { background: #c9ccd1; }
+  body.light ::-webkit-scrollbar-thumb:hover { background: #b8bcc2; }
+  .ic-sun { display: none; }
+  body.light .ic-sun { display: block; }
+  body.light .ic-moon { display: none; }
 </style>
 </head>
 <body>
+
+<div id="splash">
+  <svg class="logo" viewBox="0 0 127 96" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M107.7 8A105 105 0 0 0 81.7 0a74 74 0 0 0-3.4 6.9 97 97 0 0 0-29.4 0A74 74 0 0 0 45.4 0a105 105 0 0 0-26 8C3 40-2 71 1 101a106 106 0 0 0 32 16 78 78 0 0 0 6.8-11 68 68 0 0 1-10.7-5.2l2.6-2a75 75 0 0 0 64.6 0l2.6 2a68 68 0 0 1-10.7 5.2 78 78 0 0 0 6.8 11 106 106 0 0 0 32-16c4-35-6-66-20-93zM42 78c-6 0-11-6-11-13s5-13 11-13 11 6 11 13-5 13-11 13zm43 0c-6 0-11-6-11-13s5-13 11-13 11 6 11 13-5 13-11 13z"/></svg>
+  <h2>DID YOU KNOW</h2>
+  <p id="splashTip">Click any member to open their profile and manage their roles.</p>
+</div>
 
 <div id="gate">
   <div class="box">
@@ -513,6 +716,10 @@
         <button class="iconbtn" id="membersBtn" title="Toggle member list">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 5v2h16v-2c0-3.3-4.7-5-8-5zm8.5-2a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm.5 2c-.6 0-1.2.1-1.8.2 1.5 1.2 2.3 2.8 2.3 4.8v2h4v-2c0-2.8-2.7-5-4.5-5z"/></svg>
         </button>
+        <button class="iconbtn" id="themeBtn" title="Toggle light / dark">
+          <svg class="ic-moon" width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          <svg class="ic-sun" width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-14a1 1 0 0 1 1 1v2a1 1 0 1 1-2 0V4a1 1 0 0 1 1-1zm0 16a1 1 0 0 1 1 1v2a1 1 0 1 1-2 0v-2a1 1 0 0 1 1-1zM3 11h2a1 1 0 1 1 0 2H3a1 1 0 1 1 0-2zm16 0h2a1 1 0 1 1 0 2h-2a1 1 0 1 1 0-2zM5.6 4.2a1 1 0 0 1 1.4 0L8.4 5.6A1 1 0 0 1 7 7L5.6 5.6a1 1 0 0 1 0-1.4zm10 10a1 1 0 0 1 1.4 0l1.4 1.4a1 1 0 0 1-1.4 1.4l-1.4-1.4a1 1 0 0 1 0-1.4zm2.8-10a1 1 0 0 1 0 1.4L17 7a1 1 0 1 1-1.4-1.4l1.4-1.4a1 1 0 0 1 1.4 0zm-10 10a1 1 0 0 1 0 1.4L7 17a1 1 0 1 1-1.4-1.4l1.4-1.4a1 1 0 0 1 1.4 0z"/></svg>
+        </button>
         <button class="iconbtn" id="refreshBtn" title="Refresh">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
         </button>
@@ -553,6 +760,8 @@
   </section>
 
   <aside class="members hidden" id="members"></aside>
+
+  <div class="ppop" id="ppop"></div>
 
   <div class="emojipick" id="emojipick">
     <div class="head">Frequently used</div>
@@ -784,6 +993,9 @@ function renderMembers() {
     }
   }
   box.innerHTML = html || '<div class="empty">No members</div>';
+  box.querySelectorAll(".member").forEach((el) => {
+    el.onclick = () => openMemberProfile(el.dataset.id, el);
+  });
 }
 
 function renderHome() {
@@ -828,6 +1040,7 @@ function stripView() {
 }
 
 async function openTokens(force = false) {
+  closeProfile();
   state.view = "tokens";
   state.guildId = null;
   state.guild = null;
@@ -1227,6 +1440,13 @@ function wireMessage(el) {
   });
 
   el.querySelectorAll(".spoiler").forEach((s) => (s.onclick = () => s.classList.toggle("open")));
+
+  const authorId = find()?.author?.id;
+  if (authorId) {
+    el.querySelector(".avatar").onclick = () => openMemberProfile(authorId, el.querySelector(".avatar"));
+    const nm = el.querySelector(".meta .name");
+    if (nm) nm.onclick = () => openMemberProfile(authorId, nm);
+  }
 }
 
 function rerenderOne(id) {
@@ -1255,6 +1475,7 @@ function openReactPicker(anchor, m) {
 
 // ---------------- guild / channel ----------------
 async function openGuild(id) {
+  closeProfile();
   try {
     const g = await api("/api/guild?id=" + encodeURIComponent(id));
     state.view = "guild";
@@ -1294,7 +1515,251 @@ async function loadMembers(guildId) {
   } catch {}
 }
 
+// ---------------- member profile + roles ----------------
+const fmtDay = (ts) => (ts ? new Date(ts).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" }) : "—");
+const roleColor = (c) => (c && c !== "#000000" ? c : "#99aab5");
+
+function closeProfile() {
+  state.pprof = null;
+  state.profileRect = null;
+  const pop = $("ppop");
+  pop.classList.remove("show");
+  pop.innerHTML = "";
+}
+
+function positionProfile() {
+  const pop = $("ppop");
+  if (!pop.classList.contains("show")) return;
+  const w = Math.min(340, window.innerWidth - 24);
+  const h = Math.min(pop.offsetHeight || 440, window.innerHeight - 24);
+  const RAIL = window.innerWidth > 860 ? 72 : 60;
+  let rect = state.profileRect;
+  if (rect && !rect.width && !rect.height) rect = null;
+  let left;
+  let top;
+  if (rect) {
+    left = rect.left - w - 10;
+    if (left < RAIL + 4) left = rect.right + 10;
+    top = rect.top - 24;
+  } else {
+    left = (window.innerWidth - w) / 2;
+    top = 64;
+  }
+  left = Math.max(RAIL + 4, Math.min(left, window.innerWidth - w - 12));
+  top = Math.max(12, Math.min(top, window.innerHeight - h - 12));
+  pop.style.width = w + "px";
+  pop.style.left = left + "px";
+  pop.style.top = top + "px";
+  pop.style.maxHeight = Math.min(window.innerHeight - 24, 660) + "px";
+}
+
+function rolePillHtml(r, editable) {
+  return (
+    "<span class='rpill' title='" + esc(r.name) + "'>" +
+    "<span class='rdot' style='background:" + esc(roleColor(r.color)) + "'></span>" +
+    "<span class='rname'>" + esc(r.name) + "</span>" +
+    (editable ? "<button class='rm' data-remove='" + r.id + "' title='Remove role'>✕</button>" : "") +
+    "</span>"
+  );
+}
+
+function roleRowsHtml(p) {
+  const q = (state.pdrop?.q || "").trim().toLowerCase();
+  const list = (p.allRoles || []).filter((r) => !q || r.name.toLowerCase().includes(q));
+  if (!list.length) return "<div class='rnone'>no matching roles</div>";
+  return list
+    .map((r) => {
+      const has = (p.roles || []).some((x) => x.id === r.id);
+      const locked = !r.assignable;
+      return (
+        "<button class='rrow" + (has ? " on" : "") + (locked ? " locked" : "") + "' data-role-row='" + r.id + "'" +
+        (locked ? " disabled" : "") + ">" +
+        "<span class='rdot' style='background:" + esc(roleColor(r.color)) + "'></span>" +
+        "<span class='rname'>" + esc(r.name) + "</span>" +
+        (r.managed ? "<span class='rtag'>managed</span>" : "") +
+        (!r.assignable && !r.managed ? "<span class='rtag'>hierarchy</span>" : "") +
+        "<span class='rcheck'>✓</span></button>"
+      );
+    })
+    .join("");
+}
+
+function renderProfile() {
+  const p = state.pprof;
+  const pop = $("ppop");
+  if (!p) return;
+  const accent = roleColor(p.topColor || "#5865f2");
+  const canManage = Boolean(p.canManage);
+  const assign = new Map((p.allRoles || []).map((r) => [r.id, r.assignable]));
+  const roles = p.roles || [];
+  const open = Boolean(state.pdrop?.open);
+
+  const rolesHtml = p.loading
+    ? "<div class='pskel'><span class='spin'></span> loading roles…</div>"
+    : "<div class='roles'>" +
+      (roles.length ? roles.map((r) => rolePillHtml(r, canManage && assign.get(r.id))).join("") : "<span class='emptyroles'>no roles</span>") +
+      "</div>" +
+      (p.error ? "<div class='pnote'>" + esc(p.error) + "</div>" : "") +
+      (canManage
+        ? "<div class='addwrap'><button class='addbtn' id='addRoleBtn'>" + (open ? "− " : "+ ") + "Add role</button>" +
+          (open
+            ? "<div class='roledrop'><input id='roleSearch' placeholder='Search roles' autocomplete='off' value='" + esc(state.pdrop.q || "") + "'>" +
+              "<div class='rlist' id='roleList'>" + roleRowsHtml(p) + "</div></div>"
+            : "") +
+          "</div>"
+        : "<div class='pnote'>The bot needs the Manage Roles permission in this server to change roles.</div>");
+
+  pop.innerHTML =
+    "<button class='pclose' id='pclose' title='Close'>✕</button>" +
+    "<div class='pbanner' style='background:linear-gradient(135deg, " + esc(accent) + ", #1e1f22)'>" +
+    (p.banner ? "<img src='" + esc(p.banner) + "' alt='' style='width:100%;height:100%;object-fit:cover'>" : "") +
+    "</div>" +
+    "<div class='pbody'>" +
+    "<div class='pav'>" + (p.avatar ? "<img src='" + esc(p.avatar) + "' alt=''>" : "") + "</div>" +
+    "<div class='pnm'><b>" + esc(p.global || p.username || "user") + "</b>" + (p.bot ? "<span class='pbot'>BOT</span>" : "") + "</div>" +
+    "<div class='phandle'>@" + esc(p.username || "unknown") + "</div>" +
+    "<div class='pmeta'>" +
+    "<div><div class='pk'>Member since</div><div class='pv'>" + esc(fmtDay(p.joined)) + "</div></div>" +
+    (p.created ? "<div><div class='pk'>Joined Discord</div><div class='pv'>" + esc(fmtDay(p.created)) + "</div></div>" : "") +
+    "<div><div class='pk'>User id</div><div class='pv' style='font-family:var(--mono);font-size:11.5px'>" + esc(p.id) + "</div></div>" +
+    "</div>" +
+    "<div class='psect'><div class='ph'>Roles <span class='cnt'>" + roles.length + "</span></div>" + rolesHtml + "</div>" +
+    "</div>";
+
+  wireProfile(p);
+  positionProfile();
+  requestAnimationFrame(positionProfile);
+}
+
+function wireRoleRows(p) {
+  const list = $("roleList");
+  if (!list) return;
+  list.querySelectorAll("[data-role-row]").forEach((row) => {
+    row.onclick = () => {
+      if (row.disabled) return;
+      const has = (p.roles || []).some((x) => x.id === row.dataset.roleRow);
+      setMemberRole(p, row.dataset.roleRow, !has);
+    };
+  });
+}
+
+function wireProfile(p) {
+  const pop = $("ppop");
+  const x = $("pclose");
+  if (x) x.onclick = () => closeProfile();
+
+  pop.querySelectorAll("[data-remove]").forEach((btn) => {
+    btn.onclick = (ev) => {
+      ev.stopPropagation();
+      setMemberRole(p, btn.dataset.remove, false);
+    };
+  });
+
+  const add = $("addRoleBtn");
+  if (add) {
+    add.onclick = () => {
+      state.pdrop = { open: !state.pdrop?.open, q: state.pdrop?.q || "" };
+      renderProfile();
+      const search = $("roleSearch");
+      if (search) search.focus();
+    };
+  }
+
+  const search = $("roleSearch");
+  if (search) {
+    search.oninput = () => {
+      state.pdrop.q = search.value;
+      const list = $("roleList");
+      if (list) list.innerHTML = roleRowsHtml(p);
+      wireRoleRows(p);
+    };
+    search.onkeydown = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        closeProfile();
+      }
+    };
+  }
+
+  wireRoleRows(p);
+}
+
+async function setMemberRole(p, roleId, add) {
+  try {
+    await api("/api/member/roles", {
+      method: "POST",
+      body: JSON.stringify({ guild: state.guildId, user: p.id, role: roleId, action: add ? "add" : "remove" }),
+    });
+    const meta = (p.allRoles || []).find((r) => r.id === roleId);
+    if (add) {
+      if (meta && !(p.roles || []).some((r) => r.id === roleId)) {
+        p.roles.push(meta);
+        p.roles.sort((a, b) => b.position - a.position);
+      }
+    } else {
+      p.roles = (p.roles || []).filter((r) => r.id !== roleId);
+    }
+    renderProfile();
+    loadMembers(state.guildId);
+    toast((add ? "Added " : "Removed ") + (meta?.name || "role"));
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function openMemberProfile(userId, sourceEl) {
+  if (!state.guildId) return;
+  const cached = (state.guildMemberList || []).find((m) => m.id === userId) || null;
+  state.profileRect = sourceEl && sourceEl.getBoundingClientRect ? sourceEl.getBoundingClientRect() : null;
+  state.pdrop = { open: false, q: "" };
+  state.pprof = {
+    id: userId,
+    username: cached?.username || "unknown",
+    global: cached?.display || "user",
+    avatar: cached?.avatar || "",
+    bot: Boolean(cached?.bot),
+    joined: cached?.joined || null,
+    created: null,
+    topColor: null,
+    banner: null,
+    roles: [],
+    allRoles: [],
+    canManage: false,
+    loading: true,
+  };
+  $("ppop").classList.add("show");
+  renderProfile();
+  try {
+    const data = await api(
+      "/api/member?guild=" + encodeURIComponent(state.guildId) + "&user=" + encodeURIComponent(userId),
+    );
+    if (!state.pprof || state.pprof.id !== userId) return;
+    state.pprof = { ...data, loading: false };
+    renderProfile();
+  } catch (e) {
+    if (!state.pprof || state.pprof.id !== userId) return;
+    state.pprof.loading = false;
+    state.pprof.error = e.message;
+    renderProfile();
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && state.pprof) closeProfile();
+});
+
+document.addEventListener("mousedown", (e) => {
+  if (!state.pprof) return;
+  const pop = $("ppop");
+  if (pop.contains(e.target)) return;
+  if (e.target.closest(".member, .msg .avatar, .msg .meta .name")) return;
+  closeProfile();
+});
+
+window.addEventListener("resize", () => positionProfile());
+
 async function openChannel(id) {
+  closeProfile();
   state.channelId = id;
   state.view = "channel";
   clearReply();
@@ -1658,6 +2123,7 @@ $("inviteBtn").onclick = () => {
 };
 
 function openHome() {
+  closeProfile();
   state.view = "home";
   state.guildId = null;
   state.channelId = null;
@@ -1673,6 +2139,12 @@ $("membersBtn").onclick = () => {
   state.membersOpen = !state.membersOpen;
   $("members").classList.toggle("hidden", !state.membersOpen);
 };
+$("themeBtn").onclick = () => {
+  const light = !document.body.classList.contains("light");
+  document.body.classList.toggle("light", light);
+  localStorage.setItem("questify.theme", light ? "light" : "dark");
+};
+if (localStorage.getItem("questify.theme") === "light") document.body.classList.add("light");
 $("refreshBtn").onclick = async () => {
   if (state.view === "tokens") return openTokens(true);
   await boot();
@@ -1808,6 +2280,26 @@ setInterval(pollLogs, 3500);
 setInterval(() => { if (state.guildId) loadMembers(state.guildId); }, 120000);
 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) pollMessages(); });
+
+// splash
+(function splash() {
+  const el = $("splash");
+  if (!el) return;
+  if (sessionStorage.getItem("questify.splash") === "1") { el.remove(); return; }
+  sessionStorage.setItem("questify.splash", "1");
+  const tips = [
+    "You can drag files straight into a channel to upload them.",
+    "Hover a message for reactions, replies, edits and deletes.",
+    "Click any member to open their profile and manage their roles.",
+    'Press <span class="key">Ctrl</span> + <span class="key">`</span> for the bot console.',
+    "The key icon in the bottom left lists every linked token.",
+  ];
+  $("splashTip").innerHTML = tips[Math.floor(Math.random() * tips.length)];
+  setTimeout(() => {
+    el.classList.add("out");
+    setTimeout(() => el.remove(), 420);
+  }, 1600);
+})();
 
 if (state.token) {
   boot().catch((e) => {

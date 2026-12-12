@@ -599,6 +599,77 @@ export function startDashboard({ client, db, dec }) {
         return send(res, 200, { members, total: all.length });
       }
 
+      if (pathname === "/api/member" && req.method === "GET") {
+        const g = findGuild(client, url.searchParams.get("guild"));
+        if (!g) return send(res, 404, { error: "guild not found" });
+        const uid = String(url.searchParams.get("user") || "");
+        if (!isSnowflake(uid)) return send(res, 400, { error: "bad user id" });
+        const m = await g.members.fetch(uid).catch(() => null);
+        if (!m) return send(res, 404, { error: "that user is not in this server" });
+
+        const me = g.members.me;
+        const canManage = Boolean(me?.permissions.has("ManageRoles"));
+        const myTop = me?.roles.highest.position ?? 0;
+        const roleLite = (r) => ({
+          id: r.id,
+          name: r.name,
+          color: r.hexColor,
+          position: r.position,
+          managed: r.managed,
+          hoist: r.hoist,
+        });
+        const memberRoles = [...m.roles.cache.values()]
+          .filter((r) => r.id !== g.id)
+          .sort((a, b) => b.position - a.position)
+          .map(roleLite);
+        const allRoles = [...g.roles.cache.values()]
+          .filter((r) => r.id !== g.id)
+          .sort((a, b) => b.position - a.position)
+          .map((r) => ({ ...roleLite(r), assignable: canManage && !r.managed && r.position < myTop }));
+
+        return send(res, 200, {
+          id: m.id,
+          username: m.user.username,
+          global: m.globalName || m.user.global_name || m.user.username,
+          avatar: m.user.displayAvatarURL({ size: 128 }),
+          banner: m.user.bannerURL?.({ size: 600 }) || null,
+          bot: m.user.bot,
+          joined: m.joinedTimestamp,
+          created: m.user.createdTimestamp,
+          status: null,
+          topColor: memberRoles.find((r) => r.color && r.color !== "#000000")?.color || null,
+          roles: memberRoles,
+          roleIds: memberRoles.map((r) => r.id),
+          allRoles,
+          canManage,
+          myTop,
+        });
+      }
+
+      if (pathname === "/api/member/roles" && req.method === "POST") {
+        const body = await jsonBody(req);
+        const g = findGuild(client, String(body.guild || ""));
+        if (!g) return send(res, 404, { error: "guild not found" });
+        const m = await g.members.fetch(String(body.user || "")).catch(() => null);
+        if (!m) return send(res, 404, { error: "that user is not in this server" });
+        const role = g.roles.cache.get(String(body.role || ""));
+        if (!role) return send(res, 404, { error: "role not found" });
+        const action = body.action === "remove" ? "remove" : "add";
+        try {
+          if (action === "add") await m.roles.add(role, "dashboard");
+          else await m.roles.remove(role, "dashboard");
+        } catch (e) {
+          return send(res, 400, { error: e.message || "discord rejected the change" });
+        }
+        memberCache.delete(g.id);
+        return send(res, 200, {
+          ok: true,
+          action,
+          role: { id: role.id, name: role.name, color: role.hexColor },
+          roleIds: [...m.roles.cache.values()].filter((r) => r.id !== g.id).map((r) => r.id),
+        });
+      }
+
       if (pathname === "/api/messages" && req.method === "GET") {
         const channel = url.searchParams.get("channel");
         if (!isSnowflake(channel)) return send(res, 400, { error: "bad channel" });

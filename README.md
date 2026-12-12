@@ -28,6 +28,8 @@ It is a Discord-style client running as the bot account:
 - server rail, channel list and member list, with message history loaded over REST
 - send messages, reply, edit, delete, react, upload images/videos/files (drag-drop or paste)
 - live message polling, markdown, embeds, attachments and reactions rendered inline
+- member list grouped by top role; click a member (or any message author) to open a Discord-style profile popout with joined dates, user id and **role management** — click `+ Add role` to assign, ✕ on a role pill to remove, hierarchy/managed roles marked and locked
+- light / dark theme toggle in the top bar (light palette from the Discord-UI-Clone reference)
 - invite link generator that copies the link to the clipboard
 - **Linked tokens** tab: every stored account with profile (id, username, email, verification), live valid/dead status, reveal/copy token, per-account re-check and unlink
 - a bot console for the built-in commands
