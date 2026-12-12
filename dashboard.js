@@ -145,6 +145,27 @@ const avatarUrl = (author) =>
     ? `https://cdn.discordapp.com/avatars/${author.id}/${author.avatar}.${author.avatar.startsWith("a_") ? "gif" : "png"}?size=64`
     : `https://cdn.discordapp.com/embed/avatars/${Number(BigInt(author.id) >> 22n) % 6}.png`;
 
+const collectV2 = (components, blocks, images) => {
+  for (const c of components || []) {
+    if (typeof c.content === "string" && c.content.trim()) blocks.push(c.content);
+    if (c.accessory?.media?.url) images.push(c.accessory.media.url);
+    for (const item of c.items || []) {
+      if (item.media?.url) images.push(item.media.url);
+    }
+    if (c.components) collectV2(c.components, blocks, images);
+  }
+};
+
+const mapV2 = (m) => {
+  if (!(Number(m.flags) & 32768)) return null;
+  const top = (m.components || []).find((c) => c.type === 17) || (m.components || [])[0];
+  if (!top) return null;
+  const blocks = [];
+  const images = [];
+  collectV2(top.components || [], blocks, images);
+  return { color: top.accent_color ?? null, blocks, images };
+};
+
 const mapMessage = (m) => ({
   id: m.id,
   channel: m.channel_id,
@@ -153,6 +174,7 @@ const mapMessage = (m) => ({
   edited: m.edited_timestamp ? Date.parse(m.edited_timestamp) : null,
   pinned: Boolean(m.pinned),
   type: m.type,
+  v2: mapV2(m),
   author: {
     id: m.author.id,
     username: m.author.username,

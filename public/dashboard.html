@@ -245,6 +245,14 @@
   .embed .efoot { font-size: 12px; color: var(--muted); }
   .embed img { max-width: 100%; border-radius: 4px; margin-top: 4px; }
 
+  .v2box {
+    margin-top: 6px; max-width: 560px; background: #2b2d31; border-left: 4px solid var(--brand);
+    border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .v2box .v2t { font-size: 14px; color: var(--text); white-space: pre-wrap; }
+  .v2box .v2t strong { color: var(--strong); }
+  .v2box img { max-width: 100%; border-radius: 6px; }
+
   .replies {
     display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted);
     margin-bottom: 2px; position: relative; padding-left: 0;
@@ -620,6 +628,7 @@
   body.light .attprev .chip .x { background: #e4e5e9; color: #313338; }
   body.light .filecard,
   body.light .embed { background: #f2f3f5; border-color: #e4e5e9; }
+  body.light .v2box { background: #f2f3f5; }
   body.light .embed pre { background: #e9eaed; }
   body.light .gcard .gi { background: #e4e5e9; color: #313338; }
   body.light .btn.ghost { background: #d8d9dd; color: #313338; }
@@ -1326,6 +1335,17 @@ function embedsHtml(m) {
     .join("");
 }
 
+function v2Html(m) {
+  if (!m.v2) return "";
+  const color = m.v2.color != null ? "#" + m.v2.color.toString(16).padStart(6, "0") : "#5865f2";
+  return (
+    "<div class='v2box' style='border-left-color:" + color + "'>" +
+    (m.v2.blocks || []).map((b) => "<div class='v2t'>" + inline(b, state.guild) + "</div>").join("") +
+    (m.v2.images || []).map((u) => "<img src='" + esc(u) + "' alt=''>").join("") +
+    "</div>"
+  );
+}
+
 function reactionsHtml(m) {
   if (!m.reactions || !m.reactions.length) return "";
   return (
@@ -1359,6 +1379,7 @@ function messageHtml(m, prev) {
     (m.author.bot ? "<span class='bot'>✓ BOT</span>" : "") +
     "<span class='time'>" + fmtTime(m.ts) + "</span></div>" +
     (m.content ? "<div class='content'>" + inline(m.content, state.guild) + "</div>" : "") +
+    v2Html(m) +
     attachmentsHtml(m) +
     embedsHtml(m) +
     reactionsHtml(m) +

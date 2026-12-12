@@ -1,4 +1,7 @@
-import { ChannelType, EmbedBuilder, PermissionFlagsBits } from "discord.js";
+import {
+  ChannelType, PermissionFlagsBits, ContainerBuilder, TextDisplayBuilder,
+  SeparatorBuilder, MessageFlags,
+} from "discord.js";
 import { fetchQuestFeed } from "./quest-feed.js";
 import { QuestMonitor } from "./quest-monitor.js";
 
@@ -44,20 +47,34 @@ export function validateNotificationDestination(guild, channel, role, member) {
 }
 
 export function buildQuestNotification(config, quest) {
-  const embed = new EmbedBuilder()
-    .setTitle(`New quest: ${quest.name}`.slice(0, 256))
-    .setURL(`https://discord.com/quests/${quest.id}`)
-    .setColor(0x5865f2)
-    .setDescription("A new quest is available to the server's monitored account. Open Discord to check your eligibility.")
-    .setFooter({ text: "Availability and rewards may vary by account, region, and platform." });
-  if (quest.reward) embed.addFields({ name: "Reward", value: quest.reward.slice(0, 1024) });
+  const markdownSafe = (value) => String(value).replace(/([*_~`|\\])/g, "\\$1");
   const expires = Date.parse(quest.expiresAt);
+  const lines = [
+    `## New quest: ${markdownSafe(quest.name)}`,
+    `<@&${config.roleId}> A new Discord quest is available to the server's monitored account.`,
+    "",
+    `**Open in Discord** — https://discord.com/quests/${quest.id}`,
+  ];
+  if (quest.reward) lines.push("", `**Reward**\n${markdownSafe(quest.reward).slice(0, 900)}`);
   if (Number.isFinite(expires)) {
-    embed.addFields({ name: "Ends", value: `<t:${Math.floor(expires / 1000)}:F> (<t:${Math.floor(expires / 1000)}:R>)` });
+    lines.push("", `**Ends**\n<t:${Math.floor(expires / 1000)}:F> (<t:${Math.floor(expires / 1000)}:R>)`);
   }
+
+  const container = new ContainerBuilder()
+    .setAccentColor(0x5865f2)
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join("\n")))
+    .addSeparatorComponents(
+      new SeparatorBuilder().setDivider(true).setSpacing(2),
+    )
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        "-# Availability and rewards may vary by account, region, and platform.",
+      ),
+    );
+
   return {
-    content: `<@&${config.roleId}> A new Discord quest is available!`,
-    embeds: [embed],
+    flags: MessageFlags.IsComponentsV2,
+    components: [container],
     allowedMentions: { parse: [], roles: [config.roleId], users: [], repliedUser: false },
   };
 }

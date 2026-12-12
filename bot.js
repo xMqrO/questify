@@ -3,9 +3,11 @@ import crypto from "node:crypto";
 import Database from "better-sqlite3";
 import {
   Client, GatewayIntentBits, REST, Routes,
-  SlashCommandBuilder, EmbedBuilder, ActionRowBuilder,
+  SlashCommandBuilder, ActionRowBuilder,
   ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder,
   TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
+  ContainerBuilder, TextDisplayBuilder, SectionBuilder, SeparatorBuilder,
+  ThumbnailBuilder, MessageFlags, SeparatorSpacingSize,
 } from "discord.js";
 import { runAccount, listQuests, claimCompleted } from "./quest-core.js";
 import { runGameTime, runPlayedGames, runHypesquad } from "./badge-core.js";
@@ -51,6 +53,35 @@ const sessions = new Map();
 
 const STATUS_ICON = { active: "🟢", expired: "⚪", completed: "✅", upcoming: "🟡" };
 
+// Components V2 helpers — every outbound panel is a container, no embeds.
+const CV2 = MessageFlags.IsComponentsV2;
+const text = (content) => new TextDisplayBuilder().setContent(content);
+const sep = (large = false) =>
+  new SeparatorBuilder().setDivider(true).setSpacing(large ? SeparatorSpacingSize.Large : SeparatorSpacingSize.Small);
+const v2 = (container, options = {}) => {
+  const { ephemeral = false, ...rest } = options;
+  const flags = CV2 | (ephemeral ? MessageFlags.Ephemeral : 0);
+  return { ...rest, flags, components: [container] };
+};
+const panel = (color) => new ContainerBuilder().setAccentColor(color);
+
+// Components V2 caps all text in one message at 4000 characters.
+const CV2_TEXT_LIMIT = 3900;
+const budget = (limit = CV2_TEXT_LIMIT) => {
+  let left = limit;
+  return (value) => {
+    if (left <= 0) return null;
+    const s = String(value);
+    if (s.length <= left) {
+      left -= s.length;
+      return s;
+    }
+    const cut = `${s.slice(0, Math.max(0, left - 1))}…`;
+    left = 0;
+    return cut;
+  };
+};
+
 const PANEL_PAGE = 25;
 const PANEL_MAX_PAGES = 4; // Discord allows five component rows; one is buttons.
 
@@ -91,7 +122,7 @@ function buildPanel(sid) {
   );
 
   let desc = `**Selectable (${s.quests.length}):**\n${activeLines.join("\n")}`;
-  if (desc.length > 3900) desc = `${desc.slice(0, 3890)}…`;
+  if (desc.length > 2000) desc = `${desc.slice(0, 1990)}…`;
 
   const groups = [
     ["Completed", s.all.filter((q) => q.status === "completed")],
@@ -99,28 +130,27 @@ function buildPanel(sid) {
     ["Expired", s.all.filter((q) => q.status === "expired")],
   ];
 
-  const embed = new EmbedBuilder()
-    .setTitle(`Quests — ${s.quests.length} ready / ${s.all.length} total`)
-    .setDescription(desc)
-    .setColor(0x5865f2)
-    .setFooter({
-      text: `Everything Discord exposes for this account (+${s.excludedCount} excluded). Toggle, then Run selected or Run all.`,
-    });
+  const note = `-# Everything Discord exposes for this account (+${s.excludedCount} excluded). Toggle, then Run selected or Run all.`;
+  const take = budget(CV2_TEXT_LIMIT - note.length);
+  const container = panel(0x5865f2);
+  container.addTextDisplayComponents(
+    text(take(`# Quests — ${s.quests.length} ready / ${s.all.length} total\n${desc}`)),
+  );
 
   for (const [label, group] of groups) {
     if (!group.length) continue;
     const lines = group.map((q) => `${STATUS_ICON[q.status] ?? "•"} ${q.name} — ${questDetail(q)}`);
-    for (const [idx, chunk] of chunkLines(lines).entries()) {
-      if ((embed.data.fields?.length ?? 0) >= 25) break;
-      embed.addFields({
-        name: idx ? `${label} (cont.)` : `${label} (${group.length})`,
-        value: chunk,
-        inline: false,
-      });
+    for (const [idx, chunk] of chunkLines(lines, 1200).entries()) {
+      const block = take(`**${idx ? `${label} (cont.)` : `${label} (${group.length})`}**\n${chunk}`);
+      if (!block) break;
+      container.addSeparatorComponents(sep());
+      container.addTextDisplayComponents(text(block));
     }
   }
 
-  const components = [];
+  container.addSeparatorComponents(sep(true));
+  container.addTextDisplayComponents(text(note));
+
   if (s.quests.length) {
     const pages = [];
     for (let i = 0; i < s.quests.length && pages.length < PANEL_MAX_PAGES; i += PANEL_PAGE) {
@@ -146,11 +176,11 @@ function buildPanel(sid) {
               .setDefault(s.selected.has(q.id)),
           ),
         );
-      components.push(new ActionRowBuilder().addComponents(select));
+      container.addActionRowComponents(new ActionRowBuilder().addComponents(select));
     }
   }
 
-  components.push(
+  container.addActionRowComponents(
     new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`qrun:${sid}`).setLabel("Run selected").setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId(`qrunall:${sid}`).setLabel("Run all").setStyle(ButtonStyle.Primary),
@@ -159,7 +189,7 @@ function buildPanel(sid) {
     ),
   );
 
-  return { embeds: [embed], components };
+  return v2(container, { ephemeral: true });
 }
 
 function pump(client) {
@@ -321,68 +351,80 @@ client.on("interactionCreate", async (i) => {
   }
 
   if (i.commandName === "help") {
-    const embed = new EmbedBuilder()
-      .setAuthor({ name: "Questify", iconURL: client.user?.displayAvatarURL?.() })
-      .setTitle("✦ Questify Help Panel")
-      .setDescription(
-        "Automate your Discord quests headlessly — game, stream, video, activity & achievement. " +
-        "No Discord client involved; everything runs over plain HTTP against discord.com/api/v9.",
-      )
-      .setColor(0x7c5cff)
-      .setThumbnail(client.user?.displayAvatarURL?.({ size: 256 }) ?? null)
-      .addFields(
-        {
-          name: "🚀 Getting started",
-          value:
-            "1. `/quests link` → paste your **Authorization** token (DevTools → Network → any request → Authorization header).\n" +
-            "2. `/quests run` → pick quests, then **Run selected**.\n" +
-            "3. `/quests claim` → claim rewards once quests finish.\n" +
-            "Revoke anytime: Discord → Settings → Devices.",
-          inline: false,
-        },
-        {
-          name: "📜 Commands",
-          value:
-            "`/quests link` — store your token (AES-256-GCM encrypted)\n" +
-            "`/quests run` — open the quest selection panel\n" +
-            "`/quests claim` — claim completed-but-unclaimed rewards\n" +
-            "`/quests unlink` — delete your stored token\n" +
-            "`/quests notify enable|disable|status` — server role alerts (Manage Server)\n" +
-            "`/badges name:...` — forge game-time / played-games / HypeSquad badges\n" +
-            "`/help` — show this panel",
-          inline: false,
-        },
-        {
-          name: "🎮 Quest types",
-          value:
-            "🟢 **Game / Stream / Activity** — heartbeat every ~20s\n" +
-            "🎬 **Video** — ramps progress to target\n" +
-            "🏆 **Achievement** — OAuth → proxy-tickets → discordsays chain",
-          inline: true,
-        },
-        {
-          name: "🛡️ Safety & privacy",
-          value:
-            "• Tokens encrypted at rest (AES-256-GCM)\n" +
-            "• Runs are serial per token (~50 req/s global cap)\n" +
-            "• Global concurrency capped at 4\n" +
-            "• Captcha claims reported back as `needs_manual`",
-          inline: true,
-        },
-        {
-          name: "💡 Tips",
-          value:
-            "• Every quest Discord reports is listed; toggle them, then **Run selected**.\n" +
-            "• **Run all** queues every ready quest at once; **Select all / Clear** tune the selection.\n" +
-            "• Progress & results arrive by DM.\n" +
-            "• Dead token? Re-link with `/quests link`.",
-          inline: false,
-        },
-      )
-      .setFooter({ text: "Questify • help panel • tokens never leave encrypted storage" })
-      .setTimestamp();
+    const container = panel(0x7c5cff);
+    container.addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(
+          text(
+            "## ✦ Questify Help Panel\n" +
+              "Automate your Discord quests headlessly — game, stream, video, activity & achievement. " +
+              "No Discord client involved; everything runs over plain HTTP against discord.com/api/v9.",
+          ),
+        )
+        .setThumbnailAccessory(
+          new ThumbnailBuilder().setURL(client.user?.displayAvatarURL?.({ size: 256 }) ?? ""),
+        ),
+    );
+    container.addSeparatorComponents(sep(true));
+    container.addTextDisplayComponents(
+      text(
+        "**🚀 Getting started**\n" +
+          "1. `/quests link` → paste your **Authorization** token (DevTools → Network → any request → Authorization header).\n" +
+          "2. `/quests run` → pick quests, then **Run selected**.\n" +
+          "3. `/quests claim` → claim rewards once quests finish.\n" +
+          "Revoke anytime: Discord → Settings → Devices.",
+      ),
+    );
+    container.addSeparatorComponents(sep());
+    container.addTextDisplayComponents(
+      text(
+        "**📜 Commands**\n" +
+          "`/quests link` — store your token (AES-256-GCM encrypted)\n" +
+          "`/quests run` — open the quest selection panel\n" +
+          "`/quests claim` — claim completed-but-unclaimed rewards\n" +
+          "`/quests unlink` — delete your stored token\n" +
+          "`/quests notify enable|disable|status` — server role alerts (Manage Server)\n" +
+          "`/badges name:...` — forge game-time / played-games / HypeSquad badges\n" +
+          "`/help` — show this panel",
+      ),
+    );
+    container.addSeparatorComponents(sep());
+    container.addTextDisplayComponents(
+      text(
+        "**🎮 Quest types**\n" +
+          "🟢 **Game / Stream / Activity** — heartbeat every ~20s\n" +
+          "🎬 **Video** — ramps progress to target\n" +
+          "🏆 **Achievement** — OAuth → proxy-tickets → discordsays chain",
+      ),
+    );
+    container.addSeparatorComponents(sep());
+    container.addTextDisplayComponents(
+      text(
+        "**🛡️ Safety & privacy**\n" +
+          "• Tokens encrypted at rest (AES-256-GCM)\n" +
+          "• Runs are serial per token (~50 req/s global cap)\n" +
+          "• Global concurrency capped at 4\n" +
+          "• Captcha claims reported back as `needs_manual`",
+      ),
+    );
+    container.addSeparatorComponents(sep());
+    container.addTextDisplayComponents(
+      text(
+        "**💡 Tips**\n" +
+          "• Every quest Discord reports is listed; toggle them, then **Run selected**.\n" +
+          "• **Run all** queues every ready quest at once; **Select all / Clear** tune the selection.\n" +
+          "• Progress & results arrive by DM.\n" +
+          "• Dead token? Re-link with `/quests link`.",
+      ),
+    );
+    container.addSeparatorComponents(sep(true));
+    container.addTextDisplayComponents(
+      text(
+        `-# Questify • help panel • tokens never leave encrypted storage • <t:${Math.floor(Date.now() / 1000)}:f>`,
+      ),
+    );
 
-    return i.reply({ embeds: [embed] });
+    return i.reply(v2(container));
   }
 
   if (i.commandName === "gametime") {
@@ -397,12 +439,21 @@ client.on("interactionCreate", async (i) => {
     const log = (m) => { console.log(`[badge:${i.user.id}] ${m}`); user?.send({ content: `\`${m}\`` }).catch(() => {}); };
 
     badgeRunning.add(i.user.id);
-    await i.reply({ ephemeral: true, embeds: [new EmbedBuilder().setTitle("Game Time badge").setDescription(`Forging **${hours}** hours across **${games}** games.\nProgress arrives by DM.`).setColor(0x5865f2).setTimestamp()] });
+    await i.reply(v2(
+      panel(0x5865f2).addTextDisplayComponents(
+        text(`## Game Time badge\nForging **${hours}** hours across **${games}** games.\n-# Progress arrives by DM.`),
+      ),
+      { ephemeral: true },
+    ));
 
     (async () => {
       try {
         const res = await runGameTime({ token, hours, games, log });
-        await user?.send({ embeds: [new EmbedBuilder().setTitle("Game Time - done").setDescription(`Forged **${res.forged}/${res.total}** games - **${res.credited.toFixed(0)}h** accepted.`).setColor(0x57f287).setTimestamp()] }).catch(() => {});
+        await user?.send(v2(
+          panel(0x57f287).addTextDisplayComponents(
+            text(`## Game Time — done\nForged **${res.forged}/${res.total}** games — **${res.credited.toFixed(0)}h** accepted.`),
+          ),
+        )).catch(() => {});
       } catch (e) {
         if (e.fatal) { db.prepare("DELETE FROM tokens WHERE user_id = ?").run(i.user.id); await user?.send("Your token is dead - re-link with `/quests link`.").catch(() => {}); }
         else await user?.send(`Game Time failed: ${e.message}`).catch(() => {});
@@ -423,12 +474,21 @@ client.on("interactionCreate", async (i) => {
     const log = (m) => { console.log(`[badge:${i.user.id}] ${m}`); user?.send({ content: `\`${m}\`` }).catch(() => {}); };
 
     badgeRunning.add(i.user.id);
-    await i.reply({ ephemeral: true, embeds: [new EmbedBuilder().setTitle("Played Games badge").setDescription(`Forging **${count}** games at **${hours}h** each.\nProgress arrives by DM.`).setColor(0x5865f2).setTimestamp()] });
+    await i.reply(v2(
+      panel(0x5865f2).addTextDisplayComponents(
+        text(`## Played Games badge\nForging **${count}** games at **${hours}h** each.\n-# Progress arrives by DM.`),
+      ),
+      { ephemeral: true },
+    ));
 
     (async () => {
       try {
         const res = await runPlayedGames({ token, count, hours, log });
-        await user?.send({ embeds: [new EmbedBuilder().setTitle("Played Games - done").setDescription(`Accepted **${res.claimed}/${res.total}** games.`).setColor(0x57f287).setTimestamp()] }).catch(() => {});
+        await user?.send(v2(
+          panel(0x57f287).addTextDisplayComponents(
+            text(`## Played Games — done\nAccepted **${res.claimed}/${res.total}** games.`),
+          ),
+        )).catch(() => {});
       } catch (e) {
         if (e.fatal) { db.prepare("DELETE FROM tokens WHERE user_id = ?").run(i.user.id); await user?.send("Your token is dead - re-link with `/quests link`.").catch(() => {}); }
         else await user?.send(`Played Games failed: ${e.message}`).catch(() => {});
@@ -446,7 +506,14 @@ client.on("interactionCreate", async (i) => {
     await i.deferReply({ ephemeral: true });
     try {
       const res = await runHypesquad(token, house);
-      return i.editReply({ embeds: [new EmbedBuilder().setTitle("HypeSquad").setDescription(`House set to **${house}**.`).addFields({ name: "Response", value: "```json\n" + JSON.stringify(res ?? {}, null, 2).slice(0, 1000) + "\n```" }).setColor(0x57f287).setTimestamp()] });
+      return i.editReply(v2(
+        panel(0x57f287)
+          .addTextDisplayComponents(text(`## HypeSquad\nHouse set to **${house}**.`))
+          .addSeparatorComponents(sep())
+          .addTextDisplayComponents(
+            text("**Response**\n```json\n" + JSON.stringify(res ?? {}, null, 2).slice(0, 1000) + "\n```"),
+          ),
+      ));
     } catch (e) {
       if (e.status === 401) { db.prepare("DELETE FROM tokens WHERE user_id = ?").run(i.user.id); return i.editReply("Your token is dead - re-link with `/quests link`."); }      return i.editReply(`HypeSquad failed: ${e.message}`);
     }
@@ -456,13 +523,15 @@ client.on("interactionCreate", async (i) => {
     const row = db.prepare("SELECT blob FROM tokens WHERE user_id = ?").get(i.user.id);
 
     if (!row) {
-      return i.reply({
-        ephemeral: true,
-        embeds: [new EmbedBuilder()
-          .setTitle("No account linked")
-          .setDescription("Use `/quests link` to attach your Discord account, then run `/check` again.")
-          .setColor(0xeeeeee)],
-      });
+      return i.reply(v2(
+        panel(0x5865f2)
+          .addTextDisplayComponents(text("## No account linked"))
+          .addSeparatorComponents(sep())
+          .addTextDisplayComponents(
+            text("Use `/quests link` to attach your Discord account, then run `/check` again."),
+          ),
+        { ephemeral: true },
+      ));
     }
 
     const token = dec(row.blob);
@@ -476,12 +545,12 @@ client.on("interactionCreate", async (i) => {
       const upcoming = items.filter((q) => q.status === "upcoming");
       const expired = items.filter((q) => q.status === "expired");
 
-      const embed = new EmbedBuilder()
-        .setTitle(`Check — ${active.length} active / ${items.length} total`)
-        .setColor(0x5865f2)
-        .setFooter({
-          text: `All quests visible to this account (+${excludedCount} excluded). Run: /quests run · Claim: /quests claim`,
-        });
+      const note = `-# All quests visible to this account (+${excludedCount} excluded). Run: /quests run · Claim: /quests claim`;
+      const take = budget(CV2_TEXT_LIMIT - note.length);
+      const container = panel(0x5865f2);
+      container.addTextDisplayComponents(
+        text(take(`# Check — ${active.length} active / ${items.length} total`)),
+      );
 
       const line = (q) => `${STATUS_ICON[q.status] ?? "•"} **${q.name}** — ${questDetail(q)}`;
       const sections = [
@@ -493,25 +562,29 @@ client.on("interactionCreate", async (i) => {
 
       for (const [label, group] of sections) {
         if (!group.length) continue;
-        for (const [idx, chunk] of chunkLines(group.map(line)).entries()) {
-          if ((embed.data.fields?.length ?? 0) >= 25) break;
-          embed.addFields({
-            name: idx ? `${label} (cont.)` : `${label} (${group.length})`,
-            value: chunk,
-            inline: false,
-          });
+        for (const [idx, chunk] of chunkLines(group.map(line), 1200).entries()) {
+          const block = take(`**${idx ? `${label} (cont.)` : `${label} (${group.length})`}**\n${chunk}`);
+          if (!block) break;
+          container.addSeparatorComponents(sep());
+          container.addTextDisplayComponents(text(block));
         }
       }
 
-      if (!items.length) embed.setDescription("This account has no quests in its inventory right now.");
+      if (!items.length) {
+        container.addSeparatorComponents(sep());
+        container.addTextDisplayComponents(text("This account has no quests in its inventory right now."));
+      }
 
-      return i.editReply({ embeds: [embed] });
+      container.addSeparatorComponents(sep(true));
+      container.addTextDisplayComponents(text(note));
+
+      return i.editReply(v2(container));
     } catch (e) {
       return i.editReply(`Check failed: ${e.message}`);
     }
   }
 
-if (i.commandName !== "quests") return;
+  if (i.commandName !== "quests") return;
 
   if (i.options.getSubcommand() === "link") {
     const row = new ActionRowBuilder().addComponents(
@@ -521,20 +594,19 @@ if (i.commandName !== "quests") return;
         .setStyle(ButtonStyle.Primary),
     );
 
-    return i.reply({
-      ephemeral: true,
-      embeds: [
-        new EmbedBuilder()
-          .setTitle("Link your account")
-          .setDescription(
-            "DevTools -> Network -> any request -> **Authorization** header.\n\n" +
+    const container = panel(0x5865f2)
+      .addTextDisplayComponents(text("## Link your account"))
+      .addSeparatorComponents(sep())
+      .addTextDisplayComponents(
+        text(
+          "DevTools → Network → any request → **Authorization** header.\n\n" +
             "Press the button and paste it. Stored AES-256-GCM encrypted.\n" +
-            "Revoke anytime via Discord -> Settings -> Devices.",
-          )
-          .setColor(0x5865f2),
-      ],
-      components: [row],
-    });
+            "Revoke anytime via Discord → Settings → Devices.",
+        ),
+      )
+      .addActionRowComponents(row);
+
+    return i.reply(v2(container, { ephemeral: true }));
   }
 
   if (i.options.getSubcommand() === "unlink") {
@@ -602,26 +674,29 @@ if (i.commandName !== "quests") return;
     if (!selectable.length) {
       const counts = items.reduce((a, q) => ((a[q.status] = (a[q.status] || 0) + 1), a), {});
       const lines = items.map((q) => `${STATUS_ICON[q.status] ?? "•"} ${q.name} — ${questDetail(q)}`);
-      return i.reply({
-        ephemeral: true,
-        embeds: [
-          new EmbedBuilder()
-            .setTitle(`Quests — 0 ready / ${items.length} total`)
-            .setColor(0x5865f2)
-            .setDescription(lines.join("\n").slice(0, 4000))
-            .addFields({
-              name: "Why nothing to run?",
-              value:
-                `Active: ${counts.active || 0} · Completed: ${counts.completed || 0} · ` +
-                `Expired: ${counts.expired || 0} · Upcoming: ${counts.upcoming || 0}\n` +
-                (counts.completed ? "Use `/quests claim` to claim completed rewards.\n" : "") +
-                (counts.upcoming ? "Some quests haven't started yet — check back later.\n" : "") +
-                (counts.expired ? "Expired quests can no longer be completed.\n" : ""),
-              inline: false,
-            })
-            .setFooter({ text: `Nothing to run right now (+${excludedCount} excluded).` }),
-        ],
-      });
+      const why =
+        "**Why nothing to run?**\n" +
+        `Active: ${counts.active || 0} · Completed: ${counts.completed || 0} · ` +
+        `Expired: ${counts.expired || 0} · Upcoming: ${counts.upcoming || 0}\n` +
+        (counts.completed ? "Use `/quests claim` to claim completed rewards.\n" : "") +
+        (counts.upcoming ? "Some quests haven't started yet — check back later.\n" : "") +
+        (counts.expired ? "Expired quests can no longer be completed.\n" : "");
+      const note = `-# Nothing to run right now (+${excludedCount} excluded).`;
+      const take = budget(CV2_TEXT_LIMIT - why.length - note.length);
+      const head = take(`# Quests — 0 ready / ${items.length} total\n`);
+      const container = panel(0x5865f2).addTextDisplayComponents(text(head));
+      for (const chunk of chunkLines(lines, 1200)) {
+        const block = take(chunk);
+        if (!block) break;
+        container.addTextDisplayComponents(text(block));
+      }
+      container
+        .addSeparatorComponents(sep())
+        .addTextDisplayComponents(text(why))
+        .addSeparatorComponents(sep(true))
+        .addTextDisplayComponents(text(note));
+
+      return i.reply(v2(container, { ephemeral: true }));
     }
 
     const sid = crypto.randomUUID();
@@ -731,14 +806,11 @@ client.on("interactionCreate", async (i) => {
   sessions.delete(sid);
   pump(client);
 
-  return i.update({
-    embeds: [
-      new EmbedBuilder()
-        .setColor(0x57f287)
-        .setDescription(`Queued **${onlyIds.size}** quest(s). Progress arrives by DM.`),
-    ],
-    components: [],
-  });
+  return i.update(v2(
+    panel(0x57f287).addTextDisplayComponents(
+      text(`Queued **${onlyIds.size}** quest(s). Progress arrives by DM.`),
+    ),
+  ));
 });
 
 let shuttingDown = false;
