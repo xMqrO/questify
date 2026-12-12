@@ -23,12 +23,14 @@ The bot serves a token-gated control panel on `PORT` (default `8080`).
 DASHBOARD_TOKEN=some_long_random_string
 ```
 
-Open the service URL, paste the token once, and you get:
+It is a Discord-style client running as the bot account:
 
-- every guild the bot is in, with member/role/channel counts
-- role lists, channel lists, and a searchable member table
-- action forms for sending messages, adding/removing roles, DMing, setting nicknames, creating invites, and leaving a guild
-- a live console that mirrors the process log and accepts commands: `help`, `stats`, `guilds`, `guild`, `roles`, `channels`, `members`, `say`, `dm`, `role`, `nick`, `invite`, `leave`, `quest run|list`, `ping`
+- server rail, channel list and member list, with message history loaded over REST
+- send messages, reply, edit, delete, react, upload images/videos/files (drag-drop or paste)
+- live message polling, markdown, embeds, attachments and reactions rendered inline
+- invite link generator that copies the link to the clipboard
+- **Linked tokens** tab: every stored account with profile (id, username, email, verification), live valid/dead status, reveal/copy token, per-account re-check and unlink
+- a bot console for the built-in commands
 
 The token can also be passed as `?token=...` once, or as an `x-dash-token` header for scripting:
 
@@ -37,6 +39,23 @@ curl -H "x-dash-token: $DASHBOARD_TOKEN" https://your-service.up.railway.app/api
 curl -H "x-dash-token: $DASHBOARD_TOKEN" -H "content-type: application/json" \
      -d '{"cmd":"guilds"}' https://your-service.up.railway.app/api/exec
 ```
+
+### API
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/me` | bot identity, ping, guild list |
+| `GET /api/guild?id=` | channels, roles, members count |
+| `GET /api/members?id=` | member roster |
+| `GET /api/messages?channel=&before=&after=` | channel history |
+| `POST /api/send` | `{channel, content, reply, attachments}` |
+| `POST /api/upload` | raw body, `x-file-name` header; returns an upload id |
+| `POST /api/edit`, `POST /api/delete`, `POST /api/react`, `POST /api/typing` | message actions |
+| `POST /api/invite` | `{guild}` → invite URL |
+| `GET /api/tokens` | linked accounts with live status |
+| `POST /api/tokens/reveal` | `{user_id}` → raw token |
+| `POST /api/tokens/check`, `POST /api/tokens/unlink` | single-account actions |
+| `GET /api/logs`, `POST /api/exec` | console output and bot commands |
 
 ## Setup
 

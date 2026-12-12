@@ -3,168 +3,463 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Questify · control</title>
+<title>Discord</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 127 96'%3E%3Cpath fill='%235865f2' d='M107.7 8A105 105 0 0 0 81.7 0a74 74 0 0 0-3.4 6.9 97 97 0 0 0-29.4 0A74 74 0 0 0 45.4 0a105 105 0 0 0-26 8C3 40-2 71 1 101a106 106 0 0 0 32 16 78 78 0 0 0 6.8-11 68 68 0 0 1-10.7-5.2l2.6-2a75 75 0 0 0 64.6 0l2.6 2a68 68 0 0 1-10.7 5.2 78 78 0 0 0 6.8 11 106 106 0 0 0 32-16c4-35-6-66-20-93zM42 78c-6 0-11-6-11-13s5-13 11-13 11 6 11 13-5 13-11 13zm43 0c-6 0-11-6-11-13s5-13 11-13 11 6 11 13-5 13-11 13z'/%3E%3C/svg%3E" />
 <style>
   :root {
-    --bg: #0b0c10;
-    --panel: #12141a;
-    --panel-2: #171a21;
-    --line: #23262f;
-    --text: #e6e8ee;
-    --muted: #8a90a0;
-    --accent: #5865f2;
-    --accent-2: #7c86ff;
-    --ok: #3ba55d;
-    --bad: #ed4245;
-    --warn: #faa61a;
-    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+    --rail: #1e1f22;
+    --sidebar: #2b2d31;
+    --sidebar-2: #232428;
+    --chat: #313338;
+    --chat-hover: #2e3035;
+    --input: #383a40;
+    --input-2: #1e1f22;
+    --line: #3f4147;
+    --text: #dbdee1;
+    --strong: #f2f3f5;
+    --muted: #949ba4;
+    --muted-2: #6d6f78;
+    --brand: #5865f2;
+    --brand-hover: #4752c4;
+    --green: #23a55a;
+    --red: #f23f43;
+    --yellow: #f0b232;
+    --link: #00a8fc;
+    --radius: 8px;
+    --font: "gg sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
   }
   * { box-sizing: border-box; }
-  html, body { height: 100%; }
+  html, body { height: 100%; margin: 0; }
   body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font: 14px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--chat);
+    color: var(--text);
+    font: 15px/1.375 var(--font);
     -webkit-font-smoothing: antialiased;
+    overflow: hidden;
   }
-  button, input, select, textarea { font: inherit; color: inherit; }
-  button { cursor: pointer; }
-
-  /* ---------- login ---------- */
-  #gate {
-    position: fixed; inset: 0; display: grid; place-items: center;
-    background: radial-gradient(60% 60% at 50% 30%, #171a2a 0%, var(--bg) 70%);
-    z-index: 50;
-  }
-  #gate .box {
-    width: min(420px, 92vw); background: var(--panel); border: 1px solid var(--line);
-    border-radius: 16px; padding: 26px;
-  }
-  #gate h1 { margin: 0 0 6px; font-size: 20px; }
-  #gate p { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
-  #gate input {
-    width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line);
-    background: var(--panel-2); margin-bottom: 12px;
-  }
-  #gate button {
-    width: 100%; padding: 11px; border: 0; border-radius: 10px; background: var(--accent);
-    color: #fff; font-weight: 600;
-  }
-  #gate .err { color: var(--bad); font-size: 12px; min-height: 16px; margin-top: 8px; }
-
-  /* ---------- shell ---------- */
-  .shell { display: grid; grid-template-rows: 56px 1fr 280px; height: 100vh; }
-  header {
-    display: flex; align-items: center; gap: 14px; padding: 0 16px;
-    border-bottom: 1px solid var(--line); background: var(--panel);
-  }
-  header img { width: 30px; height: 30px; border-radius: 50%; background: #222; }
-  header .who { display: flex; flex-direction: column; line-height: 1.15; }
-  header .who b { font-size: 14px; }
-  header .who span { color: var(--muted); font-size: 11px; }
-  .pill {
-    font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line);
-    color: var(--muted); background: var(--panel-2); white-space: nowrap;
-  }
-  .pill b { color: var(--ok); font-weight: 600; }
-  header .spacer { flex: 1; }
-  header .ghost {
-    background: transparent; border: 1px solid var(--line); color: var(--muted);
-    padding: 7px 11px; border-radius: 9px; font-size: 12px;
-  }
-  header .ghost:hover { color: var(--text); border-color: #3a3f4d; }
-
-  main { display: grid; grid-template-columns: 268px 1fr; min-height: 0; }
-
-  /* ---------- sidebar ---------- */
-  aside { border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
-  aside .search { padding: 10px; border-bottom: 1px solid var(--line); }
-  aside .search input {
-    width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
-    background: var(--panel-2); font-size: 12px;
-  }
-  .guilds { overflow: auto; padding: 6px; }
-  .guild {
-    display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 9px;
-    cursor: pointer; border: 1px solid transparent;
-  }
-  .guild:hover { background: var(--panel-2); }
-  .guild.active { background: #1a1d27; border-color: #2b3040; }
-  .guild img { width: 30px; height: 30px; border-radius: 8px; background: #222; object-fit: cover; }
-  .guild .n { min-width: 0; }
-  .guild .n b { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .guild .n span { color: var(--muted); font-size: 11px; }
-
-  /* ---------- content ---------- */
-  section.content { overflow: auto; padding: 18px 20px 30px; min-height: 0; }
-  .hero { display: flex; gap: 14px; align-items: center; margin-bottom: 16px; }
-  .hero img { width: 52px; height: 52px; border-radius: 14px; background: #222; }
-  .hero h2 { margin: 0; font-size: 18px; }
-  .hero p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
-  .tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
-  .tab {
-    background: var(--panel); border: 1px solid var(--line); color: var(--muted);
-    padding: 7px 12px; border-radius: 9px; font-size: 12px;
-  }
-  .tab.active { color: #fff; border-color: #39406a; background: #1b1f2e; }
-
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
-  .card .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
-  .card .v { font-size: 15px; font-weight: 600; margin-top: 3px; }
-
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .form { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; }
-  .form h3 { margin: 0 0 10px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
-  .form input, .form select, .form textarea {
-    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px;
-  }
-  .form input, .form select { min-width: 150px; flex: 1; }
-  .form textarea { width: 100%; min-height: 62px; resize: vertical; }
-  .btn {
-    background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px;
-    font-size: 13px; font-weight: 600;
-  }
-  .btn:hover { background: var(--accent-2); }
-  .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--muted); }
-  .btn.ghost:hover { color: var(--text); }
-  .btn.danger { background: #a02c2f; }
-
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 6px 8px; }
-  td { padding: 8px; border-top: 1px solid var(--line); }
-  tr:hover td { background: #141722; }
-  .tag { display: inline-block; padding: 1px 7px; border-radius: 6px; background: #1e2230; color: var(--muted); font-size: 11px; margin: 1px 3px 1px 0; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
-
-  /* ---------- console ---------- */
-  .console { border-top: 1px solid var(--line); background: #0a0b0f; display: flex; flex-direction: column; min-height: 0; }
-  .console .bar {
-    display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line);
-    font-size: 11px; color: var(--muted);
-  }
-  .console .bar b { color: var(--text); font-weight: 600; font-size: 12px; }
-  .console .out { flex: 1; overflow: auto; padding: 8px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.55; }
-  .line { white-space: pre-wrap; word-break: break-word; }
-  .line .t { color: #4c5266; margin-right: 8px; }
-  .line.warn .m { color: var(--warn); }
-  .line.error .m { color: #ff8b8d; }
-  .line.cmd .m { color: #9fb0ff; }
-  .line.res .m { color: #b8c1d9; }
-  .console .in { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
-  .console .in input {
-    flex: 1; background: #0f1117; border: 1px solid var(--line); border-radius: 8px;
-    padding: 9px 11px; font-family: var(--mono); font-size: 12.5px;
-  }
-  .console .in input:focus { outline: none; border-color: #3a4270; }
-  .hint { color: #4c5266; font-size: 11px; }
-
-  ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-thumb { background: #23262f; border-radius: 6px; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  img { -webkit-user-drag: none; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #1a1b1e; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #141517; }
   ::-webkit-scrollbar-track { background: transparent; }
 
-  @media (max-width: 820px) {
-    main { grid-template-columns: 1fr; }
-    aside { display: none; }
+  /* ---------------- login ---------------- */
+  #gate {
+    position: fixed; inset: 0; z-index: 200; display: grid; place-items: center;
+    background: radial-gradient(60% 60% at 50% 30%, #3b3f5c 0%, #202225 65%);
+  }
+  #gate .box {
+    width: min(440px, 92vw); background: #313338; border-radius: 8px; padding: 28px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.5);
+  }
+  #gate h1 { margin: 0 0 6px; font-size: 22px; color: var(--strong); text-align: center; }
+  #gate p { margin: 0 0 20px; color: var(--muted); font-size: 14px; text-align: center; }
+  #gate label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .02em; color: var(--muted); text-transform: uppercase; margin-bottom: 8px; }
+  #gate input {
+    width: 100%; padding: 10px 11px; border-radius: 3px; border: 0; background: var(--input-2);
+    margin-bottom: 16px; outline: none;
+  }
+  #gate input:focus { box-shadow: 0 0 0 2px var(--brand); }
+  #gate button {
+    width: 100%; padding: 11px; border-radius: 3px; background: var(--brand); color: #fff; font-weight: 600;
+  }
+  #gate button:hover { background: var(--brand-hover); }
+  #gate .err { color: var(--red); font-size: 13px; min-height: 18px; margin-top: 10px; text-align: center; }
+
+  /* ---------------- shell ---------------- */
+  .app { display: flex; height: 100vh; }
+  .app.hidden { display: none; }
+
+  /* rail */
+  .rail {
+    width: 72px; flex: 0 0 72px; background: var(--rail); display: flex; flex-direction: column;
+    align-items: center; padding: 12px 0; gap: 8px; overflow-y: auto; overflow-x: hidden;
+  }
+  .rail::-webkit-scrollbar { width: 0; }
+  .rail .sep { width: 32px; height: 2px; border-radius: 1px; background: #35373c; margin: 2px 0; flex: none; }
+  .rail .g {
+    position: relative; width: 48px; height: 48px; flex: none; border-radius: 50%;
+    background: var(--sidebar); display: grid; place-items: center; overflow: hidden;
+    transition: border-radius .15s, background .15s; font-weight: 600; color: var(--strong);
+  }
+  .rail .g img { width: 100%; height: 100%; object-fit: cover; }
+  .rail .g:hover, .rail .g.active { border-radius: 16px; }
+  .rail .g.home { background: var(--brand); }
+  .rail .g.home:hover { background: var(--brand-hover); }
+  .rail .g .pill {
+    position: absolute; left: -12px; width: 8px; border-radius: 0 4px 4px 0; background: #fff;
+    height: 0; transition: height .15s;
+  }
+  .rail .g:hover .pill { height: 20px; }
+  .rail .g.active .pill { height: 40px; }
+  .rail .g .badge {
+    position: absolute; right: -2px; bottom: -2px; min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700;
+    display: grid; place-items: center; border: 3px solid var(--rail); box-sizing: content-box;
+  }
+
+  /* sidebar */
+  .sidebar { width: 240px; flex: 0 0 240px; background: var(--sidebar); display: flex; flex-direction: column; min-height: 0; }
+  .guildhead {
+    height: 48px; flex: none; padding: 0 16px; display: flex; align-items: center; gap: 8px;
+    border-bottom: 1px solid rgba(0,0,0,.2); box-shadow: 0 1px 0 rgba(0,0,0,.1);
+    font-weight: 600; color: var(--strong); cursor: pointer; position: relative;
+  }
+  .guildhead:hover { background: #35373c; }
+  .guildhead .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .guildhead .chev { color: var(--muted); flex: none; }
+  .chanlist { flex: 1; overflow-y: auto; padding: 8px 0 16px; }
+  .cat {
+    display: flex; align-items: center; gap: 2px; padding: 12px 8px 4px 10px; margin-top: 4px;
+    color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase;
+    cursor: pointer; user-select: none;
+  }
+  .cat:hover { color: var(--strong); }
+  .cat .arrow { transition: transform .12s; width: 12px; }
+  .cat.collapsed .arrow { transform: rotate(-90deg); }
+  .ch {
+    display: flex; align-items: center; gap: 6px; margin: 1px 8px; padding: 6px 8px;
+    border-radius: 4px; color: var(--muted); font-size: 15px; font-weight: 500;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+  }
+  .ch svg { flex: none; color: var(--muted-2); }
+  .ch:hover { background: #35373c; color: var(--text); }
+  .ch.active { background: #404249; color: #fff; }
+  .ch.active svg { color: #fff; }
+  .ch .nm { overflow: hidden; text-overflow: ellipsis; }
+  .ch.voice { cursor: default; opacity: .75; }
+  .ch.voice:hover { background: transparent; color: var(--muted); }
+  .me {
+    height: 52px; flex: none; background: var(--sidebar-2); display: flex; align-items: center; gap: 8px; padding: 0 8px;
+  }
+  .me .av { width: 32px; height: 32px; border-radius: 50%; background: #5865f2; overflow: hidden; position: relative; flex: none; }
+  .me .av img { width: 100%; height: 100%; object-fit: cover; }
+  .me .who { flex: 1; min-width: 0; line-height: 1.15; }
+  .me .who b { display: block; font-size: 13px; color: var(--strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .me .who span { font-size: 11px; color: var(--muted); }
+  .iconbtn {
+    width: 32px; height: 32px; border-radius: 4px; display: grid; place-items: center; color: #b5bac1;
+  }
+  .iconbtn:hover { background: #35373c; color: var(--strong); }
+  .iconbtn.on { background: #35373c; color: var(--strong); }
+
+  /* main */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--chat); position: relative; }
+  .topbar {
+    height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px;
+    border-bottom: 1px solid rgba(0,0,0,.2); box-shadow: 0 1px 0 rgba(0,0,0,.08); z-index: 2;
+  }
+  .topbar .hash { color: var(--muted-2); flex: none; }
+  .topbar h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--strong); white-space: nowrap; }
+  .topbar .topic {
+    flex: 1; margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--line);
+    color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .topbar .tools { display: flex; gap: 2px; }
+
+  .scroller { flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; }
+  .welcome { padding: 28px 20px 8px; }
+  .welcome .circle {
+    width: 68px; height: 68px; border-radius: 50%; background: #41434a; display: grid; place-items: center; margin-bottom: 14px;
+  }
+  .welcome h1 { margin: 0 0 6px; font-size: 30px; color: var(--strong); }
+  .welcome p { margin: 0; color: var(--muted); }
+
+  .msgs { padding-bottom: 12px; }
+  .divider { position: relative; margin: 18px 0; border-top: 1px solid var(--line); }
+  .divider span {
+    position: absolute; left: 50%; top: -9px; transform: translateX(-50%); background: var(--chat);
+    padding: 0 8px; color: var(--muted); font-size: 11px; font-weight: 700;
+  }
+  .msg {
+    position: relative; display: flex; gap: 16px; padding: 2px 48px 2px 16px; margin-top: 16px;
+  }
+  .msg.grouped { margin-top: 0; }
+  .msg:hover { background: var(--chat-hover); }
+  .msg .avatar { width: 40px; height: 40px; border-radius: 50%; flex: none; background: #5865f2; overflow: hidden; margin-top: 2px; }
+  .msg .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .msg.grouped .avatar { visibility: hidden; height: 0; width: 40px; margin: 0; }
+  .msg .body { min-width: 0; flex: 1; }
+  .msg .meta { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .msg .name { font-weight: 500; color: var(--strong); font-size: 15px; }
+  .msg .name:hover { text-decoration: underline; cursor: pointer; }
+  .msg .bot {
+    background: var(--brand); color: #fff; font-size: 10px; font-weight: 600; border-radius: 3px;
+    padding: 1px 4px; display: inline-flex; align-items: center; gap: 3px; position: relative; top: -1px;
+  }
+  .msg .time { color: var(--muted-2); font-size: 12px; }
+  .msg.grouped .meta { display: none; }
+  .msg .stamp { display: none; }
+  .msg.grouped .stamp {
+    display: none; position: absolute; left: 2px; width: 58px; text-align: right; padding-right: 4px;
+    color: var(--muted-2); font-size: 10.5px; top: 4px; white-space: nowrap;
+  }
+  .msg.grouped:hover .stamp { display: block; }
+  .msg .content { font-size: 15px; color: var(--text); white-space: pre-wrap; word-wrap: break-word; }
+  .msg .content .mention { background: rgba(88,101,242,.3); color: #dee0fc; border-radius: 3px; padding: 0 2px; font-weight: 500; }
+  .msg .content .mention:hover { background: var(--brand); color: #fff; }
+  .msg .content code.inline { background: #1e1f22; padding: 1px 3px; border-radius: 3px; font-family: var(--mono); font-size: 13px; }
+  .msg .content pre {
+    background: #2b2d31; border: 1px solid #1e1f22; border-radius: 4px; padding: 8px 10px; margin: 6px 0;
+    overflow-x: auto; font-family: var(--mono); font-size: 13px; white-space: pre; max-width: 100%;
+  }
+  .embed pre {
+    background: #1e1f22; border-radius: 4px; padding: 8px 10px; margin: 6px 0; max-width: 100%;
+    overflow-x: auto; font-family: var(--mono); font-size: 12px; white-space: pre;
+  }
+  .embed .ed { overflow-wrap: anywhere; }
+  .msg .content blockquote { margin: 2px 0; padding-left: 12px; border-left: 4px solid #4e5058; color: var(--text); }
+  .msg .content .spoiler { background: #202225; color: transparent; border-radius: 4px; cursor: pointer; }
+  .msg .content .spoiler.open { background: #3f4147; color: inherit; }
+
+  .att { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .att img, .att video {
+    max-width: min(480px, 100%); max-height: 360px; border-radius: 4px; display: block; background: #000;
+  }
+  .att audio { width: min(420px, 100%); }
+  .filecard {
+    display: inline-flex; align-items: center; gap: 10px; width: min(420px, 100%);
+    border: 1px solid #232428; background: #2b2d31; border-radius: 5px; padding: 10px 12px;
+  }
+  .filecard .ic { width: 30px; height: 38px; border-radius: 3px; background: var(--brand); flex: none;
+    display: grid; place-items: center; color: #fff; font-size: 10px; font-weight: 700; }
+  .filecard .fn { font-size: 14px; color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .filecard .fs { font-size: 11px; color: var(--muted); }
+
+  .embed {
+    margin-top: 6px; max-width: 520px; background: #2b2d31; border-left: 4px solid var(--brand);
+    border-radius: 4px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .embed .et { font-weight: 600; color: var(--strong); font-size: 15px; }
+  .embed .ed { font-size: 14px; color: var(--text); white-space: pre-wrap; }
+  .embed .ef { font-size: 13px; }
+  .embed .ef b { color: var(--strong); display: block; }
+  .embed .efoot { font-size: 12px; color: var(--muted); }
+  .embed img { max-width: 100%; border-radius: 4px; margin-top: 4px; }
+
+  .replies {
+    display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted);
+    margin-bottom: 2px; position: relative; padding-left: 0;
+  }
+  .replies .line { width: 32px; height: 12px; border: 1px solid #4e5058; border-right: 0; border-bottom: 0;
+    border-radius: 6px 0 0 0; margin-left: -34px; margin-right: 0; }
+  .replies img { width: 16px; height: 16px; border-radius: 50%; }
+  .replies b { color: var(--text); font-weight: 500; }
+
+  .reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .reaction {
+    display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; min-height: 24px;
+    border-radius: 8px; background: #2b2d31; border: 1px solid transparent; font-size: 13px; color: var(--muted);
+  }
+  .reaction:hover { border-color: #4e5058; }
+  .reaction.me { background: rgba(88,101,242,.25); border-color: var(--brand); color: #dee0fc; }
+  .reaction img { width: 16px; height: 16px; }
+  .reaction .cnt { font-size: 12px; font-weight: 600; }
+
+  .actions {
+    position: absolute; top: -16px; right: 20px; display: none; gap: 0;
+    background: var(--sidebar); border: 1px solid #232428; border-radius: 4px; overflow: hidden;
+    box-shadow: 0 2px 6px rgba(0,0,0,.3); z-index: 3;
+  }
+  .msg:hover .actions { display: flex; }
+  .actions button { width: 32px; height: 30px; display: grid; place-items: center; color: #b5bac1; }
+  .actions button:hover { background: #35373c; color: var(--strong); }
+  .actions button.danger:hover { background: #a12d2f; color: #fff; }
+
+  .jump {
+    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    background: var(--brand); color: #fff; font-size: 13px; font-weight: 600; padding: 7px 14px;
+    border-radius: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.4); display: none; z-index: 5;
+  }
+  .jump.show { display: block; }
+
+  /* composer */
+  .composer { padding: 0 16px 22px; flex: none; }
+  .cwrap { background: var(--input); border-radius: 8px; }
+  .replybar {
+    display: none; align-items: center; gap: 8px; padding: 8px 14px 0; font-size: 13px; color: var(--muted);
+  }
+  .replybar.show { display: flex; }
+  .replybar b { color: var(--strong); }
+  .replybar button { margin-left: auto; color: var(--muted); }
+  .replybar button:hover { color: var(--strong); }
+  .attprev { display: none; gap: 8px; flex-wrap: wrap; padding: 10px 14px 0; }
+  .attprev.show { display: flex; }
+  .attprev .chip {
+    position: relative; display: flex; align-items: center; gap: 8px; background: #2b2d31;
+    border: 1px solid #232428; border-radius: 6px; padding: 6px 8px; max-width: 240px;
+  }
+  .attprev .chip img { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; }
+  .attprev .chip .fi { width: 36px; height: 44px; border-radius: 4px; background: var(--brand); display: grid; place-items: center; font-size: 9px; font-weight: 700; color: #fff; }
+  .attprev .chip .n { font-size: 12px; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .attprev .chip .x { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%; background: #1e1f22; color: #b5bac1; display: grid; place-items: center; font-size: 12px; }
+  .composer .row { display: flex; align-items: flex-end; gap: 0; padding: 0 10px; }
+  .composer textarea {
+    flex: 1; resize: none; border: 0; outline: none; background: transparent; color: var(--text);
+    padding: 11px 8px; max-height: 50vh; min-height: 44px; line-height: 1.375; font-size: 15px;
+  }
+  .composer textarea::placeholder { color: var(--muted-2); }
+  .composer .send {
+    display: none; width: 32px; height: 32px; border-radius: 6px; background: var(--brand); color: #fff;
+    place-items: center; margin: 6px 0; flex: none;
+  }
+  .composer .send.show { display: grid; }
+  .composer .send:hover { background: var(--brand-hover); }
+  .composer .plus, .composer .emoji { width: 40px; height: 44px; display: grid; place-items: center; color: #b5bac1; flex: none; border-radius: 4px; }
+  .composer .plus:hover, .composer .emoji:hover { color: var(--strong); }
+  .hint { padding: 0 16px 6px; color: var(--muted-2); font-size: 12px; text-align: right; }
+  .drag {
+    position: absolute; inset: 0; background: rgba(88,101,242,.18); border: 2px dashed var(--brand);
+    display: none; place-items: center; z-index: 20; pointer-events: none; border-radius: 4px;
+  }
+  .drag.on { display: grid; }
+  .drag div { background: var(--brand); color: #fff; padding: 14px 20px; border-radius: 8px; font-weight: 600; }
+
+  /* members */
+  .members { width: 240px; flex: 0 0 240px; background: var(--sidebar); overflow-y: auto; padding: 16px 8px; }
+  .members.hidden { display: none; }
+  .mgroup { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; padding: 12px 8px 4px; }
+  .member { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+  .member:hover { background: #35373c; }
+  .member .av { width: 32px; height: 32px; border-radius: 50%; background: #5865f2; overflow: hidden; flex: none; }
+  .member .av img { width: 100%; height: 100%; object-fit: cover; }
+  .member .info { min-width: 0; }
+  .member .nm { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+  .member .sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .member .tagbot { background: var(--brand); color: #fff; font-size: 9px; padding: 1px 3px; border-radius: 3px; margin-left: 4px; vertical-align: 1px; }
+  .members .empty { color: var(--muted); font-size: 13px; padding: 10px; }
+
+  /* home */
+  .home { padding: 28px; overflow-y: auto; flex: 1; }
+  .home h1 { margin: 0 0 4px; font-size: 24px; color: var(--strong); }
+  .home .sub { color: var(--muted); margin-bottom: 22px; font-size: 14px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .gcard { background: var(--sidebar); border-radius: 10px; padding: 14px; display: flex; gap: 12px; }
+  .gcard .gi { width: 52px; height: 52px; border-radius: 14px; background: #1e1f22; overflow: hidden; flex: none; display: grid; place-items: center; font-weight: 700; color: #fff; }
+  .gcard .gi img { width: 100%; height: 100%; object-fit: cover; }
+  .gcard .gt { min-width: 0; flex: 1; }
+  .gcard .gt b { display: block; color: var(--strong); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gcard .gt span { color: var(--muted); font-size: 12px; }
+  .gcard .acts { display: flex; gap: 6px; margin-top: 10px; }
+  .btn {
+    background: var(--brand); color: #fff; font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 4px;
+  }
+  .btn:hover { background: var(--brand-hover); }
+  .btn.ghost { background: #4e5058; }
+  .btn.ghost:hover { background: #5d6069; }
+
+  /* tokens */
+  .tpage { padding: 0; }
+  .tpage h1 { margin: 0 0 4px; font-size: 24px; color: var(--strong); }
+  .tpage .sub { color: var(--muted); margin-bottom: 18px; font-size: 14px; }
+  .tsum { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; align-items: stretch; }
+  .tcard { background: var(--sidebar); border-radius: 10px; padding: 10px 16px; min-width: 110px; }
+  .tcard .k { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; }
+  .tcard .v { font-size: 20px; font-weight: 700; color: var(--strong); margin-top: 2px; }
+  .tlist { background: var(--sidebar); border-radius: 10px; overflow: hidden; }
+  .trow { display: flex; gap: 12px; padding: 11px 14px; align-items: flex-start; border-bottom: 1px solid #232428; cursor: pointer; }
+  .trow:last-of-type { border-bottom: 0; }
+  .trow:hover { background: #35373c; }
+  .trow .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted-2); flex: none; margin-top: 11px; }
+  .dot.valid { background: var(--green); box-shadow: 0 0 6px rgba(35, 165, 90, .7); }
+  .dot.invalid { background: var(--red); box-shadow: 0 0 6px rgba(242, 63, 67, .6); }
+  .trow .tav { width: 32px; height: 32px; border-radius: 50%; background: #5865f2; object-fit: cover; flex: none; }
+  .tmain { flex: 1; min-width: 0; }
+  .tline1 { display: flex; align-items: center; gap: 10px; }
+  .tline1 .tn { min-width: 0; flex: 1; }
+  .tline1 .tn b { display: block; color: var(--strong); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tline1 .tn span { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .tstat { font-size: 12px; font-weight: 600; flex: none; }
+  .tstat.valid { color: var(--green); }
+  .tstat.invalid { color: var(--red); }
+  .tacts { display: flex; gap: 5px; flex: none; }
+  .tline2 { display: flex; align-items: center; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
+  .ttok { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1 1 240px; max-width: 560px; }
+  .ttok code {
+    font-family: var(--mono); font-size: 11px; color: var(--muted); background: #1e1f22;
+    padding: 4px 7px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1;
+  }
+  .ttok code.revealed { color: #c9d1e0; }
+  .mini {
+    font-size: 10.5px; padding: 4px 7px; border-radius: 4px; background: #4e5058; color: #fff;
+    white-space: nowrap; font-weight: 600;
+  }
+  .mini:hover { background: #5d6069; }
+  .mini.blue { background: var(--brand); }
+  .mini.blue:hover { background: var(--brand-hover); }
+  .mini.red { background: #a02c2f; }
+  .mini.red:hover { background: #b93539; }
+  .tdate { color: var(--muted); font-size: 11px; margin-left: auto; white-space: nowrap; }
+  .tdetail {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 20px;
+    padding: 12px 18px 16px; background: #26282d; border-bottom: 1px solid #1e1f22;
+  }
+  .tdetail .f .k { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
+  .tdetail .f .v { color: var(--strong); font-size: 12.5px; word-break: break-all; font-family: var(--font); }
+  .tdetail .f .v.mono { font-family: var(--mono); font-size: 11.5px; }
+  .tempty { padding: 24px; color: var(--muted); }
+
+  /* popovers / modals */
+  .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; place-items: center; z-index: 100; }
+  .backdrop.show { display: grid; }
+  .modal { width: min(440px, 94vw); background: #313338; border-radius: 8px; padding: 24px; box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+  .modal h3 { margin: 0 0 6px; color: var(--strong); font-size: 20px; }
+  .modal p { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+  .modal .copyrow { display: flex; gap: 8px; }
+  .modal input {
+    flex: 1; background: var(--input-2); border: 0; border-radius: 4px; padding: 11px; color: var(--text);
+    outline: none; font-family: var(--mono); font-size: 13px;
+  }
+  .modal .x { position: absolute; top: 12px; right: 16px; color: var(--muted); font-size: 18px; }
+  .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .modal .note { color: var(--muted-2); font-size: 12px; margin-top: 10px; }
+
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 20px); background: #1e1f22;
+    color: #fff; padding: 10px 16px; border-radius: 6px; font-size: 14px; opacity: 0;
+    transition: all .18s; z-index: 300; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.5);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .emojipick {
+    position: absolute; bottom: 62px; right: 16px; width: 300px; background: #2b2d31; border: 1px solid #1e1f22;
+    border-radius: 8px; padding: 10px; display: none; z-index: 60; box-shadow: 0 8px 24px rgba(0,0,0,.5);
+  }
+  .emojipick.show { display: block; }
+  .emojipick .emojis { display: grid; grid-template-columns: repeat(9, 1fr); gap: 2px; max-height: 210px; overflow-y: auto; }
+  .emojipick button { font-size: 20px; height: 30px; border-radius: 4px; }
+  .emojipick button:hover { background: #404249; }
+  .emojipick .head { color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 2px 2px 8px; }
+
+  /* console */
+  .console {
+    position: fixed; left: 72px; right: 0; bottom: 0; height: 300px; background: #0c0d0f; border-top: 1px solid #1e1f22;
+    display: none; flex-direction: column; z-index: 90; font-family: var(--mono); font-size: 12px;
+  }
+  .console.show { display: flex; }
+  .console .bar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: #17181b; color: var(--muted); font-size: 11px; }
+  .console .bar b { color: #fff; font-size: 12px; font-family: var(--font); }
+  .console .bar .sp { flex: 1; }
+  .console .out { flex: 1; overflow-y: auto; padding: 6px 12px; line-height: 1.55; }
+  .console .line { white-space: pre-wrap; word-break: break-word; color: #c8ccd4; }
+  .console .line .t { color: #4c5266; margin-right: 8px; }
+  .console .line.warn { color: var(--yellow); }
+  .console .line.error { color: #ff8b8d; }
+  .console .line.cmd { color: #9fb0ff; }
+  .console .in { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid #1e1f22; }
+  .console .in input { flex: 1; background: #101114; border: 1px solid #22252b; border-radius: 4px; padding: 7px 10px; outline: none; color: #e6e8ee; font-family: var(--mono); }
+
+  @media (max-width: 1100px) { .members { width: 200px; flex-basis: 200px; } }
+  @media (max-width: 860px) {
+    .members { display: none; }
+    .sidebar { width: 200px; flex-basis: 200px; }
+    .rail { width: 60px; flex-basis: 60px; }
+    .console { left: 60px; }
   }
 </style>
 </head>
@@ -172,284 +467,1164 @@
 
 <div id="gate">
   <div class="box">
-    <h1>Questify control</h1>
-    <p>Paste the <code>DASHBOARD_TOKEN</code> from the service variables.</p>
-    <input id="gateToken" type="password" placeholder="dashboard token" autocomplete="off" />
-    <button id="gateGo">Open dashboard</button>
+    <h1>Welcome back!</h1>
+    <p>Log in with the dashboard token from your service variables.</p>
+    <label for="gateToken">Dashboard token</label>
+    <input id="gateToken" type="password" placeholder="DASHBOARD_TOKEN" autocomplete="off" />
+    <button id="gateGo">Log In</button>
     <div class="err" id="gateErr"></div>
   </div>
 </div>
 
-<div class="shell" id="app" style="display:none">
-  <header>
-    <img id="botAvatar" alt="" />
-    <div class="who"><b id="botTag">…</b><span id="botId"></span></div>
-    <div class="pill">ping <b id="ping">–</b></div>
-    <div class="pill">uptime <b id="uptime">–</b></div>
-    <div class="pill">guilds <b id="gcount">–</b></div>
-    <div class="spacer"></div>
-    <button class="ghost" id="refresh">refresh</button>
-    <button class="ghost" id="logout">lock</button>
-  </header>
+<div class="app hidden" id="app">
+  <nav class="rail" id="rail"></nav>
 
-  <main>
-    <aside>
-      <div class="search"><input id="guildSearch" placeholder="search servers…" /></div>
-      <div class="guilds" id="guilds"></div>
-    </aside>
-
-    <section class="content" id="content">
-      <p class="hint">Pick a server on the left. Commands work without a selection too — type <code>help</code> below.</p>
-    </section>
-  </main>
-
-  <div class="console">
-    <div class="bar">
-      <b>console</b>
-      <span id="logCount">0 lines</span>
-      <span class="hint">↑/↓ history · enter to run · clear = wipe</span>
-      <span style="flex:1"></span>
-      <button class="ghost" id="clearLog" style="padding:3px 9px">clear</button>
+  <aside class="sidebar">
+    <div class="guildhead" id="guildHead">
+      <span class="nm" id="guildName">Servers</span>
+      <span class="chev" id="guildChev">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 10l5 5 5-5z"/></svg>
+      </span>
     </div>
-    <div class="out" id="out"></div>
+    <div class="chanlist" id="chanlist"></div>
+    <div class="me">
+      <div class="av"><img id="meAvatar" alt="" /></div>
+      <div class="who"><b id="meName">…</b><span id="meStatus">online</span></div>
+      <button class="iconbtn" id="tokensBtn" title="Linked tokens">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2a8 8 0 0 0-7.9 9.2L2 15.3V22h6.7l1.3-1.3V18h2.7l1.3-1.3v-2.3A8 8 0 1 0 14 2zm2.5 6.5a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6z"/></svg>
+      </button>
+      <button class="iconbtn" id="consoleBtn" title="Bot console (Ctrl+`)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm1 4v2h4V8H5zm0 4v2h7v-2H5zm0 4v2h11v-2H5zm12-8v6h2V8h-2z"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <section class="main" id="main">
+    <header class="topbar" id="topbar">
+      <span class="hash" id="topHash">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M10.4 4.2 9.6 8H14l.8-3.8h1.9L15.9 8h2.9v1.8h-3.3l-.8 3.9h3.1V15h-3.5l-.8 3.9h-1.9l.8-3.9H8.1l-.8 3.9H5.4l.8-3.9H3v-1.8h3.6l.8-3.9H4.5V8h3.9l.8-3.8h1.2zM8.8 9.8 8 13.7h4.4l.8-3.9H8.8z"/></svg>
+      </span>
+      <h2 id="chanName">Servers</h2>
+      <div class="topic" id="chanTopic"></div>
+      <div class="tools">
+        <button class="iconbtn" id="inviteBtn" title="Invite people">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M14 8.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM2 20a6 6 0 0 1 12 0v1H2v-1zm15-9h2V8h2v3h3v2h-3v3h-2v-3h-3v-2h3V8h-2v3z"/></svg>
+        </button>
+        <button class="iconbtn" id="membersBtn" title="Toggle member list">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 5v2h16v-2c0-3.3-4.7-5-8-5zm8.5-2a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm.5 2c-.6 0-1.2.1-1.8.2 1.5 1.2 2.3 2.8 2.3 4.8v2h4v-2c0-2.8-2.7-5-4.5-5z"/></svg>
+        </button>
+        <button class="iconbtn" id="refreshBtn" title="Refresh">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="scroller" id="scroller">
+      <div class="home" id="home"></div>
+      <div class="home" id="tokensView" style="display:none"></div>
+      <div class="msgs" id="msgs" style="display:none"></div>
+      <div class="drag" id="drag"><div>Drop files to upload</div></div>
+    </div>
+
+    <div class="jump" id="jump">New messages ↓</div>
+
+    <div class="composer" id="composer" style="display:none">
+      <div class="cwrap">
+        <div class="replybar" id="replybar">
+          <span>Replying to <b id="replyName"></b></span>
+          <button id="replyCancel" title="Cancel">✕</button>
+        </div>
+        <div class="attprev" id="attprev"></div>
+        <div class="row">
+          <button class="plus" id="attachBtn" title="Upload a file">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a1 1 0 0 1 1 1v7h7a1 1 0 1 1 0 2h-7v7a1 1 0 1 1-2 0v-7H4a1 1 0 1 1 0-2h7V4a1 1 0 0 1 1-1z"/></svg>
+          </button>
+          <textarea id="input" rows="1" placeholder="Message #general"></textarea>
+          <button class="emoji" id="emojiBtn" title="Emoji">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-3.5 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM6.8 14.2a1 1 0 0 1 1.4-.1 5.8 5.8 0 0 0 7.6 0 1 1 0 0 1 1.3 1.5 7.8 7.8 0 0 1-10.2 0 1 1 0 0 1-.1-1.4z"/></svg>
+          </button>
+          <button class="send" id="sendBtn" title="Send">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="hint">Enter to send · Shift+Enter for a new line · drop files anywhere</div>
+    </div>
+  </section>
+
+  <aside class="members hidden" id="members"></aside>
+
+  <div class="emojipick" id="emojipick">
+    <div class="head">Frequently used</div>
+    <div class="emojis" id="emojis"></div>
+  </div>
+
+  <div class="console" id="console">
+    <div class="bar">
+      <b>bot console</b>
+      <span id="logCount">0 lines</span>
+      <span class="sp"></span>
+      <button class="iconbtn" id="consoleClear" title="Clear" style="width:24px;height:24px;color:#949ba4">✕</button>
+    </div>
+    <div class="out" id="logOut"></div>
     <div class="in">
-      <input id="cmd" placeholder="help" autocomplete="off" spellcheck="false" />
-      <button class="btn" id="run">run</button>
+      <input id="consoleInput" placeholder="help" autocomplete="off" spellcheck="false" />
+      <button class="btn" id="consoleRun" style="padding:6px 12px">run</button>
     </div>
   </div>
+
+  <input type="file" id="fileInput" multiple style="display:none" />
+
+  <div class="backdrop" id="modal">
+    <div class="modal" style="position:relative">
+      <button class="x" id="modalX">✕</button>
+      <h3 id="modalTitle">Invite people</h3>
+      <p id="modalSub"></p>
+      <div class="copyrow">
+        <input id="inviteUrl" readonly placeholder="https://discord.gg/…" />
+        <button class="btn" id="copyInvite">Copy</button>
+      </div>
+      <div class="note" id="modalNote"></div>
+      <div class="actions">
+        <button class="btn ghost" id="modalClose">Close</button>
+        <button class="btn" id="inviteCreate">Create link</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
 </div>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const state = {
   token: localStorage.getItem("questify.dash") || "",
+  view: "home",
   me: null,
   guild: null,
   guildId: null,
-  tab: "overview",
-  logCursor: 0,
-  history: [],
-  histIdx: -1,
+  channelId: null,
+  messages: [],
+  tokens: null,
+  revealed: {},
+  oldest: null,
+  newest: null,
+  replyTo: null,
+  pending: [],
+  busy: false,
+  membersOpen: false,
+  collapsed: new Set(),
+  lastTypingPing: 0,
 };
 
+// ---------------- api ----------------
 async function api(path, opts = {}) {
   const res = await fetch(path, {
     ...opts,
-    headers: { "x-dash-token": state.token, "content-type": "application/json", ...(opts.headers || {}) },
+    headers: { "x-dash-token": state.token, ...(opts.body && !(opts.body instanceof Blob) ? { "content-type": "application/json" } : {}), ...(opts.headers || {}) },
   });
-  if (res.status === 401) { lock("token rejected"); throw new Error("unauthorized"); }
-  return res.json();
+  if (res.status === 401) { lock("Session expired"); throw new Error("unauthorized"); }
+  const type = res.headers.get("content-type") || "";
+  const data = type.includes("json") ? await res.json() : await res.text();
+  if (!res.ok) throw new Error(data?.error || data?.message || ("HTTP " + res.status));
+  return data;
 }
 
 function lock(msg) {
   state.token = "";
   localStorage.removeItem("questify.dash");
-  $("app").style.display = "none";
+  $("app").classList.add("hidden");
   $("gate").style.display = "grid";
   $("gateErr").textContent = msg || "";
 }
 
-// ---------------- console ----------------
-const out = $("out");
-function print(text, cls = "res") {
-  const when = new Date().toLocaleTimeString([], { hour12: false });
-  const div = document.createElement("div");
-  div.className = "line " + cls;
-  div.innerHTML = `<span class="t">${when}</span><span class="m">${esc(text)}</span>`;
-  out.appendChild(div);
-  out.scrollTop = out.scrollHeight;
-  $("logCount").textContent = out.children.length + " lines";
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove("show"), 1800);
 }
 
-async function pollLogs() {
+async function copy(text) {
   try {
-    const data = await api("/api/logs?after=" + state.logCursor);
-    state.logCursor = data.next;
-    for (const l of data.lines) print(l.msg, l.level === "error" ? "error" : l.level === "warn" ? "warn" : "res");
+    await navigator.clipboard.writeText(text);
+    toast("Copied to clipboard");
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.cssText = "position:fixed;opacity:0;left:-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      toast(ok ? "Copied to clipboard" : "Copy blocked — select the text manually");
+      return ok;
+    } catch {
+      toast("Copy blocked — select the text manually");
+      return false;
+    }
+  }
+}
+
+// ---------------- render: rail, channels, members ----------------
+const initials = (name) => (name || "?").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+
+function renderRail() {
+  const rail = $("rail");
+  rail.innerHTML = "";
+  const home = document.createElement("button");
+  home.className = "g home" + (!state.guildId && state.view !== "tokens" ? " active" : "");
+  home.title = "Servers";
+  home.innerHTML = '<span class="pill"></span><svg width="28" height="28" viewBox="0 0 127 96" fill="#fff"><path d="M107.7 8A105 105 0 0 0 81.7 0a74 74 0 0 0-3.4 6.9 97 97 0 0 0-29.4 0A74 74 0 0 0 45.4 0a105 105 0 0 0-26 8C3 40-2 71 1 101a106 106 0 0 0 32 16 78 78 0 0 0 6.8-11 68 68 0 0 1-10.7-5.2l2.6-2a75 75 0 0 0 64.6 0l2.6 2a68 68 0 0 1-10.7 5.2 78 78 0 0 0 6.8 11 106 106 0 0 0 32-16c4-35-6-66-20-93zM42 78c-6 0-11-6-11-13s5-13 11-13 11 6 11 13-5 13-11 13zm43 0c-6 0-11-6-11-13s5-13 11-13 11 6 11 13-5 13-11 13z"/></svg>';
+  home.onclick = () => openHome();
+  rail.appendChild(home);
+
+  const sep = document.createElement("div");
+  sep.className = "sep";
+  rail.appendChild(sep);
+
+  for (const g of state.me?.guilds || []) {
+    const el = document.createElement("button");
+    el.className = "g" + (g.id === state.guildId ? " active" : "");
+    el.title = g.name;
+    el.innerHTML =
+      '<span class="pill"></span>' +
+      (g.icon ? '<img src="' + esc(g.icon) + '" alt="" loading="lazy">' : esc(initials(g.name)));
+    el.onclick = () => openGuild(g.id);
+    rail.appendChild(el);
+  }
+}
+
+function renderChannels() {
+  const box = $("chanlist");
+  box.innerHTML = "";
+  const g = state.guild;
+  if (!g) {
+    box.innerHTML = '<div class="ch" style="cursor:default">All ' + (state.me?.guilds.length || 0) + ' servers</div>';
+    return;
+  }
+  const cats = g.channels.filter((c) => c.type === 4).sort((a, b) => a.position - b.position);
+  const loose = g.channels.filter((c) => c.type !== 4 && !c.parentId).sort((a, b) => a.position - b.position);
+  const byCat = (catId) => g.channels.filter((c) => c.parentId === catId).sort((a, b) => a.position - b.position);
+
+  const iconFor = (c) => {
+    if (c.type === 2 || c.type === 13) {
+      return '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a4 4 0 0 0-4 4v5a4 4 0 0 0 8 0V7a4 4 0 0 0-4-4zm-7 9a7 7 0 0 0 6 6.9V22h2v-3.1a7 7 0 0 0 6-6.9h-2a5 5 0 0 1-10 0H5z"/></svg>';
+    }
+    if (c.type === 5) {
+      return '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>';
+    }
+    return '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M11 4 10.3 8H14l.7-4h1.8l-.7 4h2.9v1.8h-3.3l-.7 4h3.1V15h-3.5l-.7 4h-1.8l.7-4H8.8l-.7 4H6.3l.7-4H4v-1.8h3.4l.7-4H5V8h3.5l.7-4H11zM9.2 9.8l-.7 4h4.2l.7-4H9.2z"/></svg>';
+  };
+
+  const addChannel = (c, parent) => {
+    const el = document.createElement("div");
+    const voice = c.type === 2 || c.type === 13;
+    el.className = "ch" + (c.id === state.channelId ? " active" : "") + (voice ? " voice" : "");
+    el.innerHTML = iconFor(c) + '<span class="nm">' + esc(c.name) + "</span>";
+    if (!voice) el.onclick = () => openChannel(c.id);
+    el.title = c.topic || c.name;
+    parent.appendChild(el);
+  };
+
+  const addCat = (name, id) => {
+    const el = document.createElement("div");
+    const collapsed = state.collapsed.has(id);
+    el.className = "cat" + (collapsed ? " collapsed" : "");
+    el.innerHTML =
+      '<svg class="arrow" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 10l5 5 5-5z"/></svg>' +
+      esc(name);
+    el.onclick = () => {
+      if (state.collapsed.has(id)) state.collapsed.delete(id);
+      else state.collapsed.add(id);
+      renderChannels();
+    };
+    box.appendChild(el);
+    return !collapsed;
+  };
+
+  for (const c of loose) addChannel(c, box);
+  for (const cat of cats) {
+    const open = addCat(cat.name, cat.id);
+    if (!open) continue;
+    for (const c of byCat(cat.id)) addChannel(c, box);
+  }
+}
+
+function renderMembers() {
+  const box = $("members");
+  if (!state.guild) { box.innerHTML = ""; return; }
+  const groups = new Map();
+  for (const m of state.guildMemberList || []) {
+    const key = m.topRole ? m.topRole.name : "Members";
+    if (!groups.has(key)) groups.set(key, { color: m.topRole?.color || null, list: [] });
+    groups.get(key).list.push(m);
+  }
+  const order = [...groups.entries()].sort((a, b) => {
+    const pa = a[1].list[0]?.topPosition ?? 0;
+    const pb = b[1].list[0]?.topPosition ?? 0;
+    return pb - pa;
+  });
+  let html = "";
+  for (const [name, group] of order) {
+    const color = group.color && group.color !== "#000000" ? group.color : "";
+    html += '<div class="mgroup">' + esc(name) + " — " + group.list.length + "</div>";
+    for (const m of group.list.slice(0, 200)) {
+      html +=
+        '<div class="member" data-id="' + m.id + '" title="' + esc(m.display + " (@" + m.username + ")") + '">' +
+        '<div class="av"><img src="' + esc(m.avatar) + '" alt="" loading="lazy"></div>' +
+        '<div class="info"><div class="nm" style="color:' + esc(color) + '">' + esc(m.display) +
+        (m.bot ? '<span class="tagbot">BOT</span>' : "") + "</div>" +
+        '<div class="sub">@' + esc(m.username) + "</div></div></div>";
+    }
+  }
+  box.innerHTML = html || '<div class="empty">No members</div>';
+}
+
+function renderHome() {
+  const home = $("home");
+  home.style.display = "block";
+  $("msgs").style.display = "none";
+  $("composer").style.display = "none";
+  $("topHash").style.display = "none";
+  $("chanName").textContent = "Servers";
+  $("chanTopic").textContent = state.me ? state.me.guilds.length + " connected" : "";
+  $("members").classList.add("hidden");
+  const guilds = state.me?.guilds || [];
+  home.innerHTML =
+    "<h1>Your servers</h1><div class='sub'>" + guilds.length + " servers · " +
+    guilds.reduce((a, g) => a + (g.members || 0), 0) + " members total</div><div class='cards'>" +
+    guilds
+      .map(
+        (g) =>
+          "<div class='gcard'><div class='gi'>" +
+          (g.icon ? "<img src='" + esc(g.icon) + "' alt=''>" : esc(initials(g.name))) +
+          "</div><div class='gt'><b>" + esc(g.name) + "</b><span>" + (g.members ?? "?") + " members</span>" +
+          "<div class='acts'><button class='btn' data-open='" + g.id + "'>Open</button>" +
+          "<button class='btn ghost' data-invite='" + g.id + "'>Invite</button></div>" +
+          "</div></div>",
+      )
+      .join("") +
+    "</div>";
+  home.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => openGuild(b.dataset.open)));
+  home.querySelectorAll("[data-invite]").forEach((b) => (b.onclick = () => openInviteModal(b.dataset.invite)));
+  renderChannels();
+  renderRail();
+  $("tokensBtn").classList.remove("on");
+}
+
+// ---------------- linked tokens ----------------
+function stripView() {
+  $("home").style.display = "none";
+  $("tokensView").style.display = "none";
+  $("msgs").style.display = "none";
+  $("composer").style.display = "none";
+  $("members").classList.add("hidden");
+}
+
+async function openTokens(force = false) {
+  state.view = "tokens";
+  state.guildId = null;
+  state.guild = null;
+  state.channelId = null;
+  state.messages = [];
+  stripView();
+  $("tokensBtn").classList.add("on");
+  $("guildName").textContent = "Linked tokens";
+  $("topHash").style.display = "none";
+  $("chanName").textContent = "Linked tokens";
+  $("chanTopic").textContent = "every account linked to the bot";
+  const view = $("tokensView");
+  view.style.display = "block";
+  view.innerHTML = '<div class="tpage"><div class="sub">checking tokens…</div></div>';
+  renderRail();
+  renderChannels();
+  try {
+    const data = await api("/api/tokens" + (force ? "?force=1" : ""));
+    state.tokens = data;
+    renderTokens();
+  } catch (e) {
+    view.innerHTML = '<div class="tpage"><h1>Linked tokens</h1><div class="sub">' + esc(e.message) + "</div></div>";
+  }
+}
+
+const fmtDate = (ts) => new Date(ts).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
+function tokenRowHtml(e) {
+  const p = e.profile;
+  const name = p ? p.global : "(name unavailable)";
+  const sub = p ? "@" + p.username + " · " + e.user_id : "user id " + e.user_id;
+  return (
+    "<div class='trow' data-row='" + e.user_id + "'>" +
+    "<span class='dot " + (e.valid ? "valid" : "invalid") + "' title='" + (e.valid ? "valid" : "dead") + "'></span>" +
+    (p && p.avatar ? "<img class='tav' src='" + esc(p.avatar) + "' alt='' loading='lazy'>" : "<span class='tav'></span>") +
+    "<div class='tmain'>" +
+    "<div class='tline1'>" +
+    "<div class='tn'><b>" + esc(name) + "</b><span>" + esc(sub) + "</span></div>" +
+    "<div class='tstat " + (e.valid ? "valid" : "invalid") + "'>" + (e.valid ? "valid" : "invalid") + "</div>" +
+    "<div class='tacts'><button class='mini' data-act='check'>check</button>" +
+    "<button class='mini red' data-act='unlink'>unlink</button></div>" +
+    "</div>" +
+    "<div class='tline2'>" +
+    "<div class='ttok'><code data-mask" + (state.revealed[e.user_id] ? " class='revealed'" : "") + ">" +
+    esc(state.revealed[e.user_id] || e.masked) + "</code>" +
+    "<button class='mini' data-act='reveal'>reveal</button>" +
+    "<button class='mini blue' data-act='copy'>copy</button></div>" +
+    "<span class='tdate'>linked " + esc(fmtDate(e.added_at)) + "</span>" +
+    "</div></div></div>" +
+    "<div class='tdetail' data-detail='" + e.user_id + "' style='display:none'>" +
+    detailFields(e) +
+    "</div>"
+  );
+}
+
+function detailFields(e) {
+  const p = e.profile;
+  const f = (k, v, mono) => "<div class='f'><div class='k'>" + k + "</div><div class='v" + (mono ? " mono" : "") + "'>" + esc(v ?? "—") + "</div></div>";
+  let html = "";
+  if (p) {
+    html += f("user id", p.id, true);
+    html += f("username", "@" + p.username);
+    html += f("display name", p.global);
+    html += f("email", p.email);
+    html += f("phone", p.phone);
+    html += f("verified", p.verified ? "yes" : "no");
+    html += f("2fa", p.mfa ? "enabled" : "disabled");
+    html += f("locale", p.locale);
+    html += f("nitro", p.premium === 0 ? "none" : "tier " + (p.premium === 1 ? "1 (classic)" : p.premium === 2 ? "2" : p.premium === 3 ? "3 (basic)" : p.premium));
+    html += f("account created", fmtDate(Date.parse(p.created)));
+  }
+  html += f("linked at", fmtDate(e.added_at));
+  html += f("http status", e.status ? String(e.status) : "no response", true);
+  if (e.error) html += f("error", e.error);
+  return html;
+}
+
+function renderTokens() {
+  const view = $("tokensView");
+  const d = state.tokens;
+  if (!d) return;
+  const s = d.summary;
+  view.innerHTML =
+    '<div class="tpage">' +
+    "<h1>Linked tokens</h1>" +
+    '<div class="sub">' + s.total + " accounts · " + s.valid + " valid · " + s.invalid + " dead · checked " + esc(fmtDate(s.checked_at)) + "</div>" +
+    '<div class="tsum">' +
+    "<div class='tcard'><div class='k'>total</div><div class='v'>" + s.total + "</div></div>" +
+    "<div class='tcard'><div class='k'>valid</div><div class='v' style='color:var(--green)'>" + s.valid + "</div></div>" +
+    "<div class='tcard'><div class='k'>dead</div><div class='v' style='color:var(--red)'>" + s.invalid + "</div></div>" +
+    "<button class='btn' id='tokRefresh' style='margin-left:auto;align-self:center'>Re-check all</button>" +
+    "</div>" +
+    '<div class="tlist">' +
+    (d.entries.length ? d.entries.map(tokenRowHtml).join("") : "<div class='tempty'>no linked tokens yet</div>") +
+    "</div></div>";
+
+  const refresh = $("tokRefresh");
+  if (refresh) refresh.onclick = () => openTokens(true);
+
+  view.querySelectorAll(".trow").forEach((row) => {
+    const id = row.dataset.row;
+    const entry = () => state.tokens.entries.find((e) => e.user_id === id);
+    const detail = view.querySelector("[data-detail='" + id + "']");
+    row.onclick = () => {
+      if (!detail) return;
+      detail.style.display = detail.style.display === "none" ? "grid" : "none";
+    };
+
+    row.querySelector("[data-act='reveal']").onclick = async (ev) => {
+      ev.stopPropagation();
+      const code = row.querySelector("[data-mask]");
+      if (state.revealed?.[id]) {
+        code.textContent = state.revealed[id];
+        code.classList.add("revealed");
+        return;
+      }
+      try {
+        const r = await api("/api/tokens/reveal", { method: "POST", body: JSON.stringify({ user_id: id }) });
+        state.revealed = state.revealed || {};
+        state.revealed[id] = r.token;
+        code.textContent = r.token;
+        code.classList.add("revealed");
+      } catch (e) {
+        toast(e.message);
+      }
+    };
+
+    row.querySelector("[data-act='copy']").onclick = async (ev) => {
+      ev.stopPropagation();
+      try {
+        const token = state.revealed?.[id] || (await api("/api/tokens/reveal", { method: "POST", body: JSON.stringify({ user_id: id }) })).token;
+        state.revealed = state.revealed || {};
+        state.revealed[id] = token;
+        await copy(token);
+      } catch (e) {
+        toast(e.message);
+      }
+    };
+
+    row.querySelector("[data-act='check']").onclick = async (ev) => {
+      ev.stopPropagation();
+      const btn = ev.currentTarget;
+      btn.textContent = "…";
+      try {
+        const r = await api("/api/tokens/check", { method: "POST", body: JSON.stringify({ user_id: id }) });
+        const e = entry();
+        if (e) {
+          e.valid = r.valid;
+          e.status = r.status;
+          e.error = r.error || null;
+          e.profile = r.profile || e.profile;
+          e.checked_at = Date.now();
+        }
+        state.tokens.summary = {
+          ...state.tokens.summary,
+          valid: state.tokens.entries.filter((x) => x.valid).length,
+          invalid: state.tokens.entries.filter((x) => !x.valid).length,
+          checked_at: Date.now(),
+        };
+        renderTokens();
+      } catch (e) {
+        toast(e.message);
+        btn.textContent = "check";
+      }
+    };
+
+    row.querySelector("[data-act='unlink']").onclick = async (ev) => {
+      ev.stopPropagation();
+      const e = entry();
+      if (!confirm("Unlink " + (e?.profile?.global || id) + "? Their stored token is deleted.")) return;
+      try {
+        await api("/api/tokens/unlink", { method: "POST", body: JSON.stringify({ user_id: id }) });
+        state.tokens.entries = state.tokens.entries.filter((x) => x.user_id !== id);
+        state.tokens.summary = {
+          total: state.tokens.entries.length,
+          valid: state.tokens.entries.filter((x) => x.valid).length,
+          invalid: state.tokens.entries.filter((x) => !x.valid).length,
+          checked_at: Date.now(),
+        };
+        renderTokens();
+        toast("unlinked");
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+  });
+}
+
+// ---------------- markdown ----------------
+function inline(text, guild) {
+  const codes = [];
+  let s = esc(text);
+  s = s.replace(/```([\s\S]*?)```/g, (_, c) => {
+    codes.push("<pre>" + c.replace(/^\n/, "") + "</pre>");
+    return "\u0000" + (codes.length - 1) + "\u0000";
+  });
+  s = s.replace(/`([^`\n]+)`/g, (_, c) => {
+    codes.push('<code class="inline">' + c + "</code>");
+    return "\u0000" + (codes.length - 1) + "\u0000";
+  });
+  s = s.replace(/(https?:\/\/[^\s<]+)/g, (u) => "<a href='" + u + "' target='_blank' rel='noreferrer'>" + u + "</a>");
+  s = s.replace(/\|\|(.+?)\|\|/g, '<span class="spoiler">$1</span>');
+  s = s.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>");
+  s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/\*(.+?)\*/g, "<em>$1</em>");
+  s = s.replace(/__(.+?)__/g, "<u>$1</u>");
+  s = s.replace(/~~(.+?)~~/g, "<s>$1</s>");
+  s = s.replace(/\n&gt; (.+)/g, "\n<blockquote>$1</blockquote>");
+  s = s.replace(/&lt;@!?(\d+)&gt;/g, '<span class="mention">@$1</span>');
+  s = s.replace(/&lt;#(\d+)&gt;/g, (_, id) => {
+    const c = guild?.channels.find((x) => x.id === id);
+    return '<span class="mention">#' + esc(c ? c.name : id) + "</span>";
+  });
+  s = s.replace(/&lt;@&amp;(\d+)&gt;/g, (_, id) => {
+    const r = guild?.roles.find((x) => x.id === id);
+    return '<span class="mention">@' + esc(r ? r.name : id) + "</span>";
+  });
+  s = s.replace(/&lt;a?:(\w+):(\d+)&gt;/g, (_, name, id) =>
+    '<img src="https://cdn.discordapp.com/emojis/' + id + '.png?size=24" alt=":' + name + ':" style="width:20px;height:20px;vertical-align:-4px">',
+  );
+  s = s.replace(/\u0000(\d+)\u0000/g, (_, i) => codes[Number(i)] || "");
+  return s.replace(/\n/g, "<br>");
+}
+
+const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : b > 1024 ? Math.round(b / 1024) + " KB" : b + " B");
+
+const fmtTime = (ts) => {
+  const d = new Date(ts);
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const yest = new Date(now);
+  yest.setDate(now.getDate() - 1);
+  const hhmm = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (sameDay) return "Today at " + hhmm;
+  if (d.toDateString() === yest.toDateString()) return "Yesterday at " + hhmm;
+  return d.toLocaleDateString() + " " + hhmm;
+};
+
+function attachmentsHtml(m) {
+  if (!m.attachments || !m.attachments.length) return "";
+  return (
+    '<div class="att">' +
+    m.attachments
+      .map((a) => {
+        const t = a.type || "";
+        if (t.startsWith("image/") || /\.(png|jpe?g|gif|webp|avif)$/i.test(a.name)) {
+          return "<a href='" + esc(a.url) + "' target='_blank' rel='noreferrer'><img src='" + esc(a.proxy || a.url) + "' alt='" + esc(a.name) + "' loading='lazy'></a>";
+        }
+        if (t.startsWith("video/") || /\.(mp4|webm|mov)$/i.test(a.name)) {
+          return "<video src='" + esc(a.url) + "' controls preload='metadata'></video>";
+        }
+        if (t.startsWith("audio/") || /\.(mp3|ogg|wav|m4a)$/i.test(a.name)) {
+          return "<audio src='" + esc(a.url) + "' controls></audio>";
+        }
+        const ext = (a.name.split(".").pop() || "file").slice(0, 4).toUpperCase();
+        return (
+          "<a class='filecard' href='" + esc(a.url) + "' target='_blank' rel='noreferrer'>" +
+          "<span class='ic'>" + esc(ext) + "</span><span><span class='fn'>" + esc(a.name) + "</span>" +
+          "<span class='fs'>" + fmtSize(a.size) + "</span></span></a>"
+        );
+      })
+      .join("") +
+    "</div>"
+  );
+}
+
+function embedsHtml(m) {
+  if (!m.embeds || !m.embeds.length) return "";
+  return m.embeds
+    .map((e) => {
+      const color = e.color != null ? "#" + e.color.toString(16).padStart(6, "0") : "#5865f2";
+      return (
+        "<div class='embed' style='border-left-color:" + color + "'>" +
+        (e.author ? "<div class='efoot'>" + esc(e.author) + "</div>" : "") +
+        (e.title ? "<div class='et'>" + (e.url ? "<a href='" + esc(e.url) + "' target='_blank' rel='noreferrer' style='color:inherit'>" + esc(e.title) + "</a>" : esc(e.title)) + "</div>" : "") +
+        (e.description ? "<div class='ed'>" + inline(e.description, state.guild) + "</div>" : "") +
+        (e.fields || []).map((f) => "<div class='ef'><b>" + esc(f.name) + "</b>" + inline(f.value, state.guild) + "</div>").join("") +
+        (e.image ? "<img src='" + esc(e.image) + "' alt=''>" : "") +
+        (e.footer ? "<div class='efoot'>" + esc(e.footer) + "</div>" : "") +
+        "</div>"
+      );
+    })
+    .join("");
+}
+
+function reactionsHtml(m) {
+  if (!m.reactions || !m.reactions.length) return "";
+  return (
+    "<div class='reactions'>" +
+    m.reactions
+      .map((r) => {
+        const emoji = r.id
+          ? "<img src='https://cdn.discordapp.com/emojis/" + r.id + (r.animated ? ".gif" : ".png") + "?size=24' alt=''>"
+          : esc(r.name);
+        return (
+          "<button class='reaction" + (r.me ? " me" : "") + "' data-emoji='" + esc(r.emoji) + "'>" +
+          emoji + "<span class='cnt'>" + r.count + "</span></button>"
+        );
+      })
+      .join("") +
+    "</div>"
+  );
+}
+
+function messageHtml(m, prev) {
+  const grouped = prev && prev.author.id === m.author.id && m.ts - prev.ts < 7 * 60_000 && !m.reply;
+  const canEdit = m.author.id === state.me?.user.id;
+  const hideName = m.author.username === "Discord";
+  return (
+    "<div class='msg" + (grouped ? " grouped" : "") + "' data-id='" + m.id + "'>" +
+    "<div class='stamp'>" + new Date(m.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "</div>" +
+    "<div class='avatar'>" + (m.author.avatar ? "<img src='" + esc(m.author.avatar) + "' alt='' loading='lazy'>" : esc(initials(m.author.username))) + "</div>" +
+    "<div class='body'>" +
+    (m.reply ? "<div class='replies'><span class='line'></span><b>" + esc(m.reply.author) + "</b> " + esc(m.reply.content) + "</div>" : "") +
+    "<div class='meta'><span class='name'>" + esc(m.author.global) + "</span>" +
+    (m.author.bot ? "<span class='bot'>✓ BOT</span>" : "") +
+    "<span class='time'>" + fmtTime(m.ts) + "</span></div>" +
+    (m.content ? "<div class='content'>" + inline(m.content, state.guild) + "</div>" : "") +
+    attachmentsHtml(m) +
+    embedsHtml(m) +
+    reactionsHtml(m) +
+    (m.edited ? "<span style='font-size:10px;color:var(--muted-2)'> (edited)</span>" : "") +
+    "</div>" +
+    "<div class='actions'>" +
+    "<button data-act='react' title='Add reaction'>😀</button>" +
+    "<button data-act='reply' title='Reply'>↩</button>" +
+    (canEdit ? "<button data-act='edit' title='Edit'>✏️</button>" : "") +
+    (canEdit ? "<button data-act='delete' class='danger' title='Delete'>🗑</button>" : "") +
+    "</div></div>"
+  );
+}
+
+function renderMessages({ keepScroll = false } = {}) {
+  const box = $("msgs");
+  const scroller = $("scroller");
+  const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
+  const oldHeight = scroller.scrollHeight;
+  const oldTop = scroller.scrollTop;
+
+  let html = "";
+  let prev = null;
+  for (const m of state.messages) {
+    html += messageHtml(m, prev);
+    prev = m;
+  }
+  box.innerHTML = html || "<div class='welcome'><p>No messages here yet — say hi.</p></div>";
+
+  box.querySelectorAll(".msg").forEach((el) => wireMessage(el));
+
+  if (keepScroll) scroller.scrollTop = scroller.scrollHeight - oldHeight + oldTop;
+  else if (atBottom || !keepScroll) scroller.scrollTop = scroller.scrollHeight;
+}
+
+function patchMessage(m) {
+  const el = document.querySelector(".msg[data-id='" + m.id + "']");
+  if (!el) return;
+  const idx = state.messages.findIndex((x) => x.id === m.id);
+  if (idx >= 0) state.messages[idx] = m;
+  const body = el.querySelector(".body");
+  if (!body) return;
+  body.querySelector(".content")?.remove();
+  const content = document.createElement("div");
+  content.className = "content";
+  content.innerHTML = inline(m.content, state.guild);
+  body.insertBefore(content, body.querySelector(".att, .reactions, .embed"));
+}
+
+function wireMessage(el) {
+  const id = el.dataset.id;
+  const find = () => state.messages.find((m) => m.id === id);
+
+  el.querySelectorAll(".reaction").forEach((b) => {
+    b.onclick = async () => {
+      const m = find();
+      const r = m?.reactions.find((x) => x.emoji === b.dataset.emoji);
+      if (!m) return;
+      try {
+        await api("/api/react", { method: "POST", body: JSON.stringify({ channel: state.channelId, message: m.id, emoji: b.dataset.emoji, remove: r?.me }) });
+        if (r) { r.count += r.me ? -1 : 1; r.me = !r.me; if (r.count <= 0) m.reactions = m.reactions.filter((x) => x !== r); }
+        else m.reactions.push({ emoji: b.dataset.emoji, name: b.dataset.emoji, id: null, count: 1, me: true, animated: false });
+        rerenderOne(id);
+      } catch (e) { toast(e.message); }
+    };
+  });
+
+  el.querySelectorAll(".actions [data-act]").forEach((b) => {
+    b.onclick = (ev) => {
+      ev.stopPropagation();
+      const m = find();
+      if (!m) return;
+      const act = b.dataset.act;
+      if (act === "react") return openReactPicker(b, m);
+      if (act === "reply") { setReply(m); return; }
+      if (act === "edit") return editMessage(m, el);
+      if (act === "delete") return deleteMessage(m);
+    };
+  });
+
+  el.querySelectorAll(".spoiler").forEach((s) => (s.onclick = () => s.classList.toggle("open")));
+}
+
+function rerenderOne(id) {
+  const m = state.messages.find((x) => x.id === id);
+  if (!m) return;
+  const el = document.querySelector(".msg[data-id='" + id + "']");
+  if (!el) return;
+  const idx = state.messages.indexOf(m);
+  const tmp = document.createElement("div");
+  tmp.innerHTML = messageHtml(m, state.messages[idx - 1]);
+  const fresh = tmp.firstElementChild;
+  el.replaceWith(fresh);
+  wireMessage(fresh);
+}
+
+let reactTarget = null;
+function openReactPicker(anchor, m) {
+  reactTarget = m;
+  const pick = $("emojipick");
+  pick.classList.add("show");
+  pick.dataset.mode = "react";
+  pick.querySelector(".head").textContent = "React to message";
+  pick.style.right = "24px";
+  pick.style.bottom = "120px";
+}
+
+// ---------------- guild / channel ----------------
+async function openGuild(id) {
+  try {
+    const g = await api("/api/guild?id=" + encodeURIComponent(id));
+    state.view = "guild";
+    state.guild = g;
+    state.guildId = g.id;
+    state.channelId = null;
+    state.messages = [];
+    state.replyTo = null;
+    $("tokensView").style.display = "none";
+    $("tokensBtn").classList.remove("on");
+    $("guildName").textContent = g.name;
+    renderRail();
+    renderChannels();
+    renderMembers();
+    const first =
+      g.channels.filter((c) => c.type === 0 || c.type === 5).sort((a, b) => a.position - b.position)[0] || null;
+    if (first) openChannel(first.id);
+    else {
+      $("home").style.display = "none";
+      $("msgs").style.display = "none";
+      $("composer").style.display = "none";
+      $("chanName").textContent = g.name;
+      $("chanTopic").textContent = "no text channels";
+    }
+    loadMembers(g.id);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function loadMembers(guildId) {
+  try {
+    const data = await api("/api/members?id=" + encodeURIComponent(guildId));
+    if (state.guildId !== guildId) return;
+    state.guildMemberList = data.members;
+    renderMembers();
   } catch {}
 }
 
-async function exec(cmd) {
+async function openChannel(id) {
+  state.channelId = id;
+  state.view = "channel";
+  clearReply();
+  for (const p of state.pending) URL.revokeObjectURL(p.preview);
+  state.pending = [];
+  renderPending();
+  const ch = state.guild?.channels.find((c) => c.id === id);
+  $("tokensView").style.display = "none";
+  $("home").style.display = "none";
+  $("msgs").style.display = "block";
+  $("composer").style.display = "block";
+  $("topHash").style.display = "flex";
+  $("chanName").textContent = ch?.name || "channel";
+  $("chanTopic").textContent = ch?.topic || "";
+  $("input").placeholder = "Message #" + (ch?.name || "");
+  renderChannels();
+
+  try {
+    const data = await api("/api/messages?channel=" + encodeURIComponent(id) + "&limit=50");
+    state.messages = data.messages;
+    state.oldest = state.messages[0]?.id || null;
+    state.newest = state.messages[state.messages.length - 1]?.id || null;
+    renderMessages();
+    $("scroller").scrollTop = $("scroller").scrollHeight;
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function pollMessages() {
+  if (!state.channelId || state.busy || document.hidden) return;
+  const ch = state.channelId;
+  try {
+    const data = await api("/api/messages?channel=" + ch + "&after=" + (state.newest || "0") + "&limit=50");
+    if (ch !== state.channelId) return;
+    const fresh = data.messages.filter((m) => !state.messages.some((x) => x.id === m.id));
+    if (!fresh.length) return;
+    const scroller = $("scroller");
+    const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+    state.messages.push(...fresh);
+    state.newest = state.messages[state.messages.length - 1].id;
+    renderMessages({ keepScroll: !atBottom });
+    if (!atBottom) $("jump").classList.add("show");
+  } catch {}
+}
+
+async function loadOlder() {
+  if (!state.oldest || !state.channelId) return;
+  const data = await api("/api/messages?channel=" + state.channelId + "&before=" + state.oldest + "&limit=50");
+  if (!data.messages.length) return;
+  state.messages = data.messages.concat(state.messages);
+  state.oldest = state.messages[0].id;
+  renderMessages({ keepScroll: true });
+}
+
+// ---------------- composing ----------------
+function setReply(m) {
+  state.replyTo = m;
+  $("replyName").textContent = m.author.global;
+  $("replybar").classList.add("show");
+  $("input").focus();
+}
+
+function clearReply() {
+  state.replyTo = null;
+  $("replybar").classList.remove("show");
+}
+
+function autoGrow() {
+  const ta = $("input");
+  ta.style.height = "auto";
+  ta.style.height = Math.min(ta.scrollHeight, window.innerHeight * 0.5) + "px";
+}
+
+function updateSend() {
+  const has = $("input").value.trim().length > 0 || state.pending.length > 0;
+  $("sendBtn").classList.toggle("show", has);
+}
+
+function renderPending() {
+  const box = $("attprev");
+  box.innerHTML = "";
+  state.pending.forEach((p, i) => {
+    const el = document.createElement("div");
+    el.className = "chip";
+    el.innerHTML =
+      (p.type.startsWith("image/")
+        ? "<img src='" + p.preview + "' alt=''>"
+        : "<span class='fi'>" + esc((p.name.split(".").pop() || "FILE").slice(0, 4).toUpperCase()) + "</span>") +
+      "<span class='n'>" + esc(p.name) + "</span><button class='x'>✕</button>";
+    el.querySelector(".x").onclick = () => {
+      URL.revokeObjectURL(p.preview);
+      state.pending.splice(i, 1);
+      renderPending();
+      updateSend();
+    };
+    box.appendChild(el);
+  });
+  box.classList.toggle("show", state.pending.length > 0);
+  updateSend();
+}
+
+async function uploadFiles(files) {
+  for (const f of files) {
+    if (f.size > 25 * 1024 * 1024) { toast(f.name + " is over 25 MB"); continue; }
+    const local = URL.createObjectURL(f);
+    const tmp = { id: null, name: f.name, size: f.size, type: f.type || "", preview: local };
+    state.pending.push(tmp);
+    renderPending();
+    try {
+      const res = await api("/api/upload?x=1", {
+        method: "POST",
+        body: f,
+        headers: { "x-file-name": encodeURIComponent(f.name), "content-type": f.type || "application/octet-stream" },
+      });
+      tmp.id = res.id;
+    } catch (e) {
+      toast("upload failed: " + e.message);
+      state.pending = state.pending.filter((p) => p !== tmp);
+      renderPending();
+    }
+  }
+}
+
+async function send() {
+  const input = $("input");
+  const content = input.value;
+  if ((!content.trim() && !state.pending.length) || state.busy) return;
+  if (state.pending.some((p) => !p.id)) { toast("still uploading…"); return; }
+  state.busy = true;
+  try {
+    const data = await api("/api/send", {
+      method: "POST",
+      body: JSON.stringify({
+        channel: state.channelId,
+        content,
+        reply: state.replyTo?.id || null,
+        attachments: state.pending.map((p) => p.id),
+      }),
+    });
+    input.value = "";
+    autoGrow();
+    clearReply();
+    for (const p of state.pending) URL.revokeObjectURL(p.preview);
+    state.pending = [];
+    renderPending();
+    state.messages.push(data.message);
+    state.newest = data.message.id;
+    renderMessages();
+    $("jump").classList.remove("show");
+    input.focus();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    state.busy = false;
+  }
+}
+
+async function editMessage(m, el) {
+  const body = el.querySelector(".body");
+  const current = m.content;
+  const old = body.querySelector(".content");
+  const ta = document.createElement("textarea");
+  ta.value = current;
+  ta.style.cssText = "width:100%;background:#383a40;border:0;border-radius:4px;padding:8px;color:#dbdee1;font:15px var(--font);min-height:60px;resize:vertical";
+  const row = document.createElement("div");
+  row.style.cssText = "display:flex;gap:8px;margin-top:6px";
+  row.innerHTML = "<button class='btn' id='sv'>Save</button><button class='btn ghost' id='cx'>Cancel</button>";
+  if (old) {
+    old.replaceWith(ta);
+    ta.after(row);
+  } else {
+    body.insertBefore(ta, body.firstChild);
+    body.insertBefore(row, ta.nextSibling);
+  }
+  row.querySelector("#cx").onclick = () => renderMessages({ keepScroll: true });
+  row.querySelector("#sv").onclick = async () => {
+    try {
+      const data = await api("/api/edit", { method: "POST", body: JSON.stringify({ channel: state.channelId, message: m.id, content: ta.value }) });
+      const idx = state.messages.findIndex((x) => x.id === m.id);
+      if (idx >= 0) state.messages[idx] = data.message;
+      renderMessages({ keepScroll: true });
+    } catch (e) { toast(e.message); }
+  };
+  ta.focus();
+}
+
+async function deleteMessage(m) {
+  if (!confirm("Delete this message?")) return;
+  try {
+    await api("/api/delete", { method: "POST", body: JSON.stringify({ channel: state.channelId, message: m.id }) });
+    state.messages = state.messages.filter((x) => x.id !== m.id);
+    renderMessages({ keepScroll: true });
+  } catch (e) { toast(e.message); }
+}
+
+// ---------------- invite ----------------
+let inviteGuild = null;
+
+function openInviteModal(guildId) {
+  inviteGuild = guildId;
+  const g = state.me.guilds.find((x) => x.id === guildId);
+  $("modalTitle").textContent = "Invite people to " + (g?.name || "server");
+  $("modalSub").textContent = "Create an invite link and copy it to your clipboard.";
+  $("inviteUrl").value = "";
+  $("modalNote").textContent = "";
+  $("inviteCreate").textContent = "Create link";
+  $("modal").classList.add("show");
+}
+
+async function createInvite() {
+  if (!inviteGuild) return;
+  const btn = $("inviteCreate");
+  btn.disabled = true;
+  btn.textContent = "Creating…";
+  try {
+    const res = await api("/api/invite", { method: "POST", body: JSON.stringify({ guild: inviteGuild }) });
+    $("inviteUrl").value = res.url;
+    $("modalNote").textContent = "Channel: #" + res.channel.name + (res.expires ? " · expires " + fmtTime(Date.parse(res.expires)) : " · never expires");
+    const ok = await copy(res.url);
+    if (!ok) { $("inviteUrl").select(); }
+    btn.textContent = "Create another";
+  } catch (e) {
+    $("modalNote").textContent = e.message;
+    btn.textContent = "Try again";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------- emoji ----------------
+const EMOJIS = "😀 😂 😅 😊 😍 😘 😎 🤔 😢 😭 😡 🤬 👍 👎 👏 🙏 💀 🔥 ✨ 🎉 ❤️ 💜 💙 💚 🧡 🖤 🤍 💯 🥳 😴 🤯 🤝 👀 🫡".split(" ");
+
+function renderEmojiPicker() {
+  $("emojis").innerHTML = EMOJIS.map((e) => "<button data-e='" + e + "'>" + e + "</button>").join("");
+  $("emojis").querySelectorAll("[data-e]").forEach((b) => {
+    b.onclick = async () => {
+      const e = b.dataset.e;
+      if ($("emojipick").dataset.mode === "react" && reactTarget) {
+        try {
+          await api("/api/react", { method: "POST", body: JSON.stringify({ channel: state.channelId, message: reactTarget.id, emoji: e }) });
+          await reloadOne(reactTarget.id);
+        } catch (err) { toast(err.message); }
+        $("emojipick").classList.remove("show");
+        return;
+      }
+      const ta = $("input");
+      const start = ta.selectionStart ?? ta.value.length;
+      ta.value = ta.value.slice(0, start) + e + ta.value.slice(ta.selectionEnd ?? start);
+      ta.focus();
+      ta.selectionStart = ta.selectionEnd = start + e.length;
+      autoGrow();
+      updateSend();
+    };
+  });
+}
+
+async function reloadOne(id) {
+  const data = await api("/api/messages?channel=" + state.channelId + "&limit=50");
+  const fresh = data.messages.find((m) => m.id === id);
+  if (!fresh) return;
+  const idx = state.messages.findIndex((m) => m.id === id);
+  if (idx >= 0) state.messages[idx] = fresh;
+  rerenderOne(id);
+}
+
+// ---------------- console ----------------
+async function pollLogs() {
+  if (!state.token) return;
+  try {
+    const data = await api("/api/logs?after=" + (state.logCursor || 0));
+    state.logCursor = data.next;
+    if (!data.lines.length) return;
+    const out = $("logOut");
+    const atBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 40;
+    for (const l of data.lines) {
+      const div = document.createElement("div");
+      const t = new Date(l.t).toLocaleTimeString([], { hour12: false });
+      div.className = "line " + (l.level === "error" ? "error" : l.level === "warn" ? "warn" : "");
+      div.innerHTML = "<span class='t'>" + t + "</span>" + esc(l.msg);
+      out.appendChild(div);
+    }
+    while (out.children.length > 400) out.firstChild.remove();
+    if (atBottom) out.scrollTop = out.scrollHeight;
+    $("logCount").textContent = out.children.length + " lines";
+  } catch {}
+}
+
+async function execConsole(cmd) {
   if (!cmd.trim()) return;
-  print("> " + cmd, "cmd");
-  state.history.push(cmd);
-  state.histIdx = state.history.length;
+  const out = $("logOut");
+  const add = (text, cls) => {
+    const d = document.createElement("div");
+    d.className = "line " + (cls || "");
+    d.textContent = "> " + text;
+    out.appendChild(d);
+    out.scrollTop = out.scrollHeight;
+  };
+  add(cmd, "cmd");
+  state.cmdHistory = state.cmdHistory || [];
+  state.cmdHistory.push(cmd);
   try {
     const r = await api("/api/exec", { method: "POST", body: JSON.stringify({ cmd }) });
-    print(r.output, r.ok ? "res" : "error");
+    for (const line of String(r.output).split("\n")) {
+      const d = document.createElement("div");
+      d.className = "line " + (r.ok ? "" : "error");
+      d.textContent = line;
+      out.appendChild(d);
+    }
+    out.scrollTop = out.scrollHeight;
+    $("logCount").textContent = out.children.length + " lines";
   } catch (e) {
-    print("request failed: " + e.message, "error");
-  }
-}
-
-// ---------------- data ----------------
-const dur = (ms) => {
-  const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-  return [d && d + "d", h && h + "h", m + "m"].filter(Boolean).join(" ");
-};
-
-async function loadMe() {
-  state.me = await api("/api/me");
-  $("botAvatar").src = state.me.user.avatar || "";
-  $("botTag").textContent = state.me.user.tag || "bot";
-  $("botId").textContent = state.me.user.id || "";
-  $("ping").textContent = state.me.ping + "ms";
-  $("uptime").textContent = dur(state.me.uptime);
-  $("gcount").textContent = state.me.guilds.length;
-  renderGuilds();
-}
-
-function renderGuilds() {
-  const q = $("guildSearch").value.toLowerCase();
-  const list = state.me.guilds.filter((g) => g.name.toLowerCase().includes(q));
-  $("guilds").innerHTML = list
-    .map(
-      (g) => `<div class="guild ${g.id === state.guildId ? "active" : ""}" data-id="${g.id}">
-        ${g.icon ? `<img src="${esc(g.icon)}" alt="">` : `<img alt="">`}
-        <div class="n"><b>${esc(g.name)}</b><span>${g.members ?? "?"} members</span></div>
-      </div>`,
-    )
-    .join("");
-  document.querySelectorAll(".guild").forEach((el) =>
-    el.addEventListener("click", () => openGuild(el.dataset.id)),
-  );
-}
-
-async function openGuild(id) {
-  state.guildId = id;
-  state.tab = "overview";
-  state.guild = await api("/api/guild?id=" + encodeURIComponent(id));
-  renderGuilds();
-  renderContent();
-}
-
-function roleOptions() {
-  return (state.guild?.roles || []).map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
-}
-function channelOptions() {
-  return (state.guild?.channels || [])
-    .filter((c) => c.type === 0)
-    .map((c) => `<option value="${c.id}">#${esc(c.name)}</option>`)
-    .join("");
-}
-
-function renderContent() {
-  const g = state.guild;
-  if (!g) return;
-  const tabs = ["overview", "roles", "channels", "members", "actions"];
-  const tabBar = tabs.map((t) => `<button class="tab ${t === state.tab ? "active" : ""}" data-tab="${t}">${t}</button>`).join("");
-
-  let body = "";
-  if (state.tab === "overview") {
-    body = `<div class="cards">
-      <div class="card"><div class="k">members</div><div class="v">${g.members}</div></div>
-      <div class="card"><div class="k">roles</div><div class="v">${g.roles.length}</div></div>
-      <div class="card"><div class="k">channels</div><div class="v">${g.channels.length}</div></div>
-      <div class="card"><div class="k">owner</div><div class="v" style="font-size:12px">${g.ownerId}</div></div>
-      <div class="card"><div class="k">created</div><div class="v" style="font-size:13px">${String(g.createdAt).slice(0, 10)}</div></div>
-      <div class="card"><div class="k">guild id</div><div class="v" style="font-size:12px">${g.id}</div></div>
-    </div>`;
-  } else if (state.tab === "roles") {
-    body = `<table><thead><tr><th>role</th><th>id</th><th>members</th></tr></thead><tbody>
-      ${g.roles.map((r) => `<tr><td><span class="dot" style="background:${r.color && r.color !== "#000000" ? r.color : "#555"}"></span>${esc(r.name)}${r.managed ? ' <span class="tag">managed</span>' : ""}</td><td style="color:var(--muted)">${r.id}</td><td>${r.members}</td></tr>`).join("")}
-    </tbody></table>`;
-  } else if (state.tab === "channels") {
-    body = `<table><thead><tr><th>channel</th><th>id</th><th>type</th></tr></thead><tbody>
-      ${g.channels.map((c) => `<tr><td>${c.type === 2 ? "🔊" : c.type === 5 ? "📣" : "#"} ${esc(c.name)}</td><td style="color:var(--muted)">${c.id}</td><td style="color:var(--muted)">${c.type === 2 ? "voice" : c.type === 5 ? "announcement" : "text"}</td></tr>`).join("")}
-    </tbody></table>`;
-  } else if (state.tab === "members") {
-    body = `<div class="row" style="margin-bottom:10px">
-        <input id="memberQ" placeholder="search members…" style="background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:8px 10px" />
-        <button class="btn ghost" id="memberGo">search</button>
-      </div><div id="memberList" class="hint">loading…</div>`;
-  } else if (state.tab === "actions") {
-    body = `<div class="form">
-        <h3>send message</h3>
-        <div class="row"><select id="sayCh">${channelOptions()}</select></div>
-        <textarea id="sayText" placeholder="message…" style="margin-top:8px"></textarea>
-        <div class="row" style="margin-top:8px"><button class="btn" id="sayGo">send</button></div>
-      </div>
-
-      <div class="form">
-        <h3>role</h3>
-        <div class="row">
-          <input id="roleUser" placeholder="user id or name" />
-          <select id="rolePick">${roleOptions()}</select>
-        </div>
-        <div class="row" style="margin-top:8px">
-          <button class="btn" id="roleAdd">add role</button>
-          <button class="btn ghost" id="roleRemove">remove role</button>
-        </div>
-      </div>
-
-      <div class="form">
-        <h3>dm / nickname / invite</h3>
-        <div class="row"><input id="dmUser" placeholder="user id" /><input id="dmText" placeholder="message" /></div>
-        <div class="row" style="margin-top:8px"><button class="btn" id="dmGo">send dm</button><button class="btn ghost" id="inviteGo">create invite</button></div>
-        <div class="row" style="margin-top:8px"><input id="nickUser" placeholder="user id" /><input id="nickValue" placeholder="nickname (blank = clear)" /><button class="btn ghost" id="nickGo">set nick</button></div>
-      </div>
-
-      <div class="form">
-        <h3>danger</h3>
-        <div class="row"><button class="btn danger" id="leaveGo">leave server</button></div>
-      </div>`;
-  }
-
-  $("content").innerHTML = `
-    <div class="hero">
-      ${g.icon ? `<img src="${esc(g.icon)}" alt="">` : `<img alt="">`}
-      <div><h2>${esc(g.name)}</h2><p>${g.members} members · ${g.id}</p></div>
-    </div>
-    <div class="tabs">${tabBar}</div>
-    <div id="tabBody">${body}</div>`;
-
-  document.querySelectorAll(".tab").forEach((el) =>
-    el.addEventListener("click", () => { state.tab = el.dataset.tab; renderContent(); }),
-  );
-
-  if (state.tab === "members") { loadMembers(""); $("memberGo").onclick = () => loadMembers($("memberQ").value); $("memberQ").onkeydown = (e) => { if (e.key === "Enter") loadMembers($("memberQ").value); }; }
-  if (state.tab === "actions") wireActions();
-}
-
-function wireActions() {
-  const g = state.guild;
-  $("sayGo").onclick = () => {
-    const ch = $("sayCh").value, text = $("sayText").value.trim();
-    if (text) exec(`say ${g.id} ${ch} ${text}`).then(() => ($("sayText").value = ""));
-  };
-  $("roleAdd").onclick = () => exec(`role add ${g.id} ${$("roleUser").value} ${$("rolePick").value}`);
-  $("roleRemove").onclick = () => exec(`role remove ${g.id} ${$("roleUser").value} ${$("rolePick").value}`);
-  $("dmGo").onclick = () => exec(`dm ${$("dmUser").value} ${$("dmText").value}`);
-  $("nickGo").onclick = () => exec(`nick ${g.id} ${$("nickUser").value} ${$("nickValue").value}`);
-  $("inviteGo").onclick = () => exec(`invite ${g.id}`);
-  $("leaveGo").onclick = () => {
-    if (!confirm(`Remove the bot from ${g.name}?`)) return;
-    exec(`leave ${g.id} confirm`);
-  };
-}
-
-async function loadMembers(q) {
-  const box = $("memberList");
-  box.innerHTML = "loading…";
-  try {
-    const data = await api(`/api/members?id=${encodeURIComponent(state.guildId)}&q=${encodeURIComponent(q)}`);
-    if (!data.members.length) { box.innerHTML = `<span class="hint">no members matched</span>`; return; }
-    box.innerHTML = `<table><thead><tr><th>user</th><th>id</th><th>roles</th></tr></thead><tbody>
-      ${data.members.map((m) => `<tr><td>${esc(m.display)} <span style="color:var(--muted)">@${esc(m.username)}</span></td><td style="color:var(--muted)">${m.id}</td><td>${m.roles.slice(0, 6).map((r) => `<span class="tag">${esc(r)}</span>`).join("")}</td></tr>`).join("")}
-    </tbody></table>`;
-  } catch (e) {
-    box.innerHTML = `<span class="hint">${esc(e.message)}</span>`;
+    add(e.message, "error");
   }
 }
 
 // ---------------- boot ----------------
-const urlToken = new URLSearchParams(location.search).get("token");
-if (urlToken) {
-  state.token = urlToken;
-  localStorage.setItem("questify.dash", urlToken);
-  history.replaceState(null, "", location.pathname);
+function renderMe() {
+  $("meName").textContent = state.me.user.tag || "bot";
+  $("meAvatar").src = state.me.user.avatar || "";
+}
+
+async function boot() {
+  state.me = await api("/api/me");
+  renderMe();
+  renderRail();
+  renderHome();
+  $("gate").style.display = "none";
+  $("app").classList.remove("hidden");
+  pollLogs();
 }
 
 $("gateGo").onclick = async () => {
@@ -458,39 +1633,189 @@ $("gateGo").onclick = async () => {
   state.token = t;
   localStorage.setItem("questify.dash", t);
   try {
-    await loadMe();
-    $("gate").style.display = "none";
-    $("app").style.display = "grid";
-    pollLogs();
-  } catch {
-    $("gateErr").textContent = "that token was rejected";
+    await boot();
+  } catch (e) {
+    $("gateErr").textContent = e.message === "unauthorized" ? "That token was rejected" : e.message;
   }
 };
 $("gateToken").addEventListener("keydown", (e) => { if (e.key === "Enter") $("gateGo").click(); });
 
-$("run").onclick = () => { const v = $("cmd").value; $("cmd").value = ""; exec(v); };
-$("cmd").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { const v = e.target.value; e.target.value = ""; exec(v); }
-  if (e.key === "ArrowUp") { e.preventDefault(); if (state.histIdx > 0) e.target.value = state.history[--state.histIdx] || ""; }
-  if (e.key === "ArrowDown") { e.preventDefault(); if (state.histIdx < state.history.length - 1) e.target.value = state.history[++state.histIdx] || ""; else { state.histIdx = state.history.length; e.target.value = ""; } }
+const urlTok = new URLSearchParams(location.search).get("token");
+if (urlTok) {
+  state.token = urlTok;
+  localStorage.setItem("questify.dash", urlTok);
+  history.replaceState(null, "", location.pathname);
+}
+
+$("guildHead").onclick = () => {
+  if (state.guildId) openInviteModal(state.guildId);
+  else openHome();
+};
+
+$("inviteBtn").onclick = () => {
+  if (state.guildId) openInviteModal(state.guildId);
+  else toast("Open a server first");
+};
+
+function openHome() {
+  state.view = "home";
+  state.guildId = null;
+  state.channelId = null;
+  state.guild = null;
+  state.messages = [];
+  $("tokensView").style.display = "none";
+  $("guildName").textContent = "Servers";
+  $("topHash").style.display = "none";
+  renderHome();
+}
+
+$("membersBtn").onclick = () => {
+  state.membersOpen = !state.membersOpen;
+  $("members").classList.toggle("hidden", !state.membersOpen);
+};
+$("refreshBtn").onclick = async () => {
+  if (state.view === "tokens") return openTokens(true);
+  await boot();
+  if (state.guildId) openGuild(state.guildId);
+};
+$("tokensBtn").onclick = () => openTokens(true);
+$("consoleBtn").onclick = () => {
+  const c = $("console");
+  c.classList.toggle("show");
+  if (c.classList.contains("show")) {
+    $("logOut").scrollTop = $("logOut").scrollHeight;
+    $("consoleInput").focus();
+  }
+};
+$("consoleClear").onclick = () => $("console").classList.remove("show");
+$("consoleRun").onclick = () => {
+  const v = $("consoleInput").value;
+  $("consoleInput").value = "";
+  execConsole(v);
+};
+$("consoleInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { const v = e.target.value; e.target.value = ""; execConsole(v); }
+  if (e.key === "ArrowUp") {
+    const h = state.cmdHistory || [];
+    state.cmdIdx = Math.max(0, (state.cmdIdx ?? h.length) - 1);
+    e.target.value = h[state.cmdIdx] || "";
+    e.preventDefault();
+  }
+  if (e.key === "ArrowDown") {
+    const h = state.cmdHistory || [];
+    state.cmdIdx = Math.min(h.length, (state.cmdIdx ?? h.length) + 1);
+    e.target.value = h[state.cmdIdx] || "";
+    e.preventDefault();
+  }
 });
-$("guildSearch").addEventListener("input", renderGuilds);
-$("refresh").onclick = () => { loadMe(); if (state.guildId) openGuild(state.guildId); };
-$("logout").onclick = () => lock("");
-$("clearLog").onclick = () => { out.innerHTML = ""; $("logCount").textContent = "0 lines"; };
 
-(async () => {
-  if (!state.token) return;
-  try {
-    await loadMe();
-    $("gate").style.display = "none";
-    $("app").style.display = "grid";
-    pollLogs();
-  } catch {}
-})();
+$("input").addEventListener("input", () => {
+  autoGrow();
+  updateSend();
+  const now = Date.now();
+  if (state.channelId && now - state.lastTypingPing > 8000) {
+    state.lastTypingPing = now;
+    api("/api/typing", { method: "POST", body: JSON.stringify({ channel: state.channelId }) }).catch(() => {});
+  }
+});
+$("input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+  if (e.key === "Escape") clearReply();
+});
+$("sendBtn").onclick = send;
+$("replyCancel").onclick = clearReply;
 
-setInterval(() => { if (state.token) pollLogs(); }, 2500);
-setInterval(() => { if (state.token && state.me) loadMe().catch(() => {}); }, 20000);
+$("attachBtn").onclick = () => $("fileInput").click();
+$("fileInput").onchange = (e) => {
+  if (e.target.files?.length) uploadFiles([...e.target.files]);
+  e.target.value = "";
+};
+
+$("emojiBtn").onclick = () => {
+  const pick = $("emojipick");
+  pick.dataset.mode = "insert";
+  pick.querySelector(".head").textContent = "Frequently used";
+  pick.style.right = "16px";
+  pick.style.bottom = "74px";
+  pick.classList.toggle("show");
+};
+
+document.addEventListener("click", (e) => {
+  const pick = $("emojipick");
+  if (!pick.classList.contains("show")) return;
+  if (pick.contains(e.target) || e.target.closest("#emojiBtn") || e.target.closest("[data-act='react']")) return;
+  pick.classList.remove("show");
+});
+
+// drag & drop
+const scroller = $("scroller");
+let dragDepth = 0;
+scroller.addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; $("drag").classList.add("on"); });
+scroller.addEventListener("dragover", (e) => e.preventDefault());
+scroller.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("drag").classList.remove("on"); } });
+scroller.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  $("drag").classList.remove("on");
+  if (e.dataTransfer?.files?.length) uploadFiles([...e.dataTransfer.files]);
+});
+
+document.addEventListener("paste", (e) => {
+  if (!state.channelId) return;
+  const items = [...(e.clipboardData?.items || [])];
+  const files = items.filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean);
+  if (files.length) {
+    e.preventDefault();
+    uploadFiles(files);
+  }
+});
+
+// infinite scroll up
+scroller.addEventListener("scroll", () => {
+  if (scroller.scrollTop < 40 && state.oldest && !state.loadingOlder) {
+    state.loadingOlder = true;
+    loadOlder().finally(() => (state.loadingOlder = false));
+  }
+  const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+  if (nearBottom) $("jump").classList.remove("show");
+});
+$("jump").onclick = () => {
+  scroller.scrollTop = scroller.scrollHeight;
+  $("jump").classList.remove("show");
+};
+
+// modal
+$("modalX").onclick = $("modalClose").onclick = () => $("modal").classList.remove("show");
+$("inviteCreate").onclick = createInvite;
+$("copyInvite").onclick = () => {
+  const v = $("inviteUrl").value;
+  if (v) copy(v);
+  else toast("Create a link first");
+};
+$("modal").addEventListener("click", (e) => { if (e.target === $("modal")) $("modal").classList.remove("show"); });
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "`" && e.ctrlKey) { e.preventDefault(); $("consoleBtn").click(); }
+  if (e.key === "Escape") {
+    $("modal").classList.remove("show");
+    $("emojipick").classList.remove("show");
+  }
+});
+
+renderEmojiPicker();
+setInterval(pollMessages, 2600);
+setInterval(pollLogs, 3500);
+setInterval(() => { if (state.guildId) loadMembers(state.guildId); }, 120000);
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pollMessages(); });
+
+if (state.token) {
+  boot().catch((e) => {
+    if (e.message === "unauthorized") lock("Session expired — log in again");
+  });
+} else {
+  $("gate").style.display = "grid";
+}
 </script>
 </body>
 </html>

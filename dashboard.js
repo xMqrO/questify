@@ -3,9 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { Routes } from "discord.js";
 import { runAccount, listQuests } from "./quest-core.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const API = "https://discord.com/api/v10";
 
 // ---------------- log ring buffer (captures everything the bot prints) ----------------
 const LOG_LIMIT = 600;
@@ -78,6 +80,19 @@ function findRole(guild, key) {
   );
 }
 
+// Member rosters are fetched over REST (the gateway only sends us cached ids),
+// so this works without the privileged members intent.
+const memberCache = new Map();
+
+async function guildMembers(guild) {
+  const hit = memberCache.get(guild.id);
+  if (hit && Date.now() - hit.at < 60_000) return hit.list;
+  const fetched = await guild.members.list({ limit: 1000 }).catch(() => null);
+  const list = fetched ? [...fetched.values()] : [...guild.members.cache.values()];
+  if (fetched) memberCache.set(guild.id, { at: Date.now(), list });
+  return list;
+}
+
 async function findMember(guild, key) {
   if (!key) return null;
   if (isSnowflake(key)) {
@@ -103,28 +118,99 @@ const dur = (ms) => {
   return [d ? `${d}d` : "", h ? `${h}h` : "", `${m}m`].filter(Boolean).join(" ");
 };
 
-// Member lists are fetched over REST (no privileged intent needed) and cached
-// briefly; the gateway would only give us presence, not the roster.
-const memberCache = new Map();
-
-async function guildMembers(guild) {
-  const hit = memberCache.get(guild.id);
-  if (hit && Date.now() - hit.at < 60_000) return hit.list;
-  const fetched = await guild.members.list({ limit: 1000 }).catch(() => null);
-  const list = fetched ? [...fetched.values()] : [...guild.members.cache.values()];
-  if (fetched) memberCache.set(guild.id, { at: Date.now(), list });
-  return list;
+// ---------------- Discord REST ----------------
+async function discord(method, pathname, { body, headers } = {}) {
+  const res = await fetch(API + pathname, {
+    method,
+    headers: {
+      authorization: `Bot ${process.env.BOT_TOKEN}`,
+      ...(body ? { "content-type": "application/json" } : {}),
+      ...headers,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 204) return { ok: true, status: 204, data: null };
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+  return { ok: res.ok, status: res.status, data };
 }
 
-const memberMatches = (m, q) => {
-  if (!q) return true;
-  const needle = q.replace(/^@/, "").toLowerCase();
-  return (
-    m.user.username.toLowerCase().includes(needle) ||
-    m.displayName.toLowerCase().includes(needle) ||
-    m.id === needle
-  );
-};
+const avatarUrl = (author) =>
+  author.avatar
+    ? `https://cdn.discordapp.com/avatars/${author.id}/${author.avatar}.${author.avatar.startsWith("a_") ? "gif" : "png"}?size=64`
+    : `https://cdn.discordapp.com/embed/avatars/${Number(BigInt(author.id) >> 22n) % 6}.png`;
+
+const mapMessage = (m) => ({
+  id: m.id,
+  channel: m.channel_id,
+  content: m.content ?? "",
+  ts: Date.parse(m.timestamp),
+  edited: m.edited_timestamp ? Date.parse(m.edited_timestamp) : null,
+  pinned: Boolean(m.pinned),
+  type: m.type,
+  author: {
+    id: m.author.id,
+    username: m.author.username,
+    global: m.author.global_name || m.author.username,
+    avatar: avatarUrl(m.author),
+    bot: Boolean(m.author.bot),
+    color: null,
+  },
+  attachments: (m.attachments || []).map((a) => ({
+    id: a.id,
+    name: a.filename,
+    url: a.url,
+    proxy: a.proxy_url,
+    size: a.size,
+    type: a.content_type || "",
+    width: a.width || null,
+    height: a.height || null,
+    spoiler: Boolean(a.spoiler),
+  })),
+  embeds: (m.embeds || []).map((e) => ({
+    title: e.title || null,
+    description: e.description || null,
+    url: e.url || null,
+    color: e.color ?? null,
+    image: e.image?.url || null,
+    thumbnail: e.thumbnail?.url || null,
+    footer: e.footer?.text || null,
+    fields: (e.fields || []).map((f) => ({ name: f.name, value: f.value, inline: f.inline })),
+    author: e.author?.name || null,
+  })),
+  reactions: (m.reactions || []).map((r) => ({
+    emoji: r.emoji.id ? `${r.emoji.name}:${r.emoji.id}` : r.emoji.name,
+    name: r.emoji.name,
+    id: r.emoji.id || null,
+    count: r.count,
+    me: Boolean(r.me),
+    animated: Boolean(r.emoji.animated),
+  })),
+  reply: m.referenced_message
+    ? {
+        id: m.referenced_message.id,
+        author: m.referenced_message.author?.username || "?",
+        content: (m.referenced_message.content || "").slice(0, 160),
+      }
+    : null,
+});
+
+function channelSummary(c) {
+  return {
+    id: c.id,
+    name: c.name,
+    type: c.type,
+    parentId: c.parentId || null,
+    position: c.rawPosition ?? c.position ?? 0,
+    topic: c.topic || null,
+    nsfw: Boolean(c.nsfw),
+  };
+}
 
 // ---------------- console commands ----------------
 function buildCommands({ client, db, dec, startedAt }) {
@@ -203,7 +289,13 @@ function buildCommands({ client, db, dec, startedAt }) {
     const g = findGuild(client, args[0]);
     if (!g) return `no guild matching "${args[0] ?? ""}"`;
     const q = args.slice(1).join(" ").trim();
-    const list = (await guildMembers(g)).filter((m) => memberMatches(m, q)).slice(0, 30);
+    const list = (await guildMembers(g))
+      .filter((m) => {
+        if (!q) return true;
+        const needle = q.replace(/^@/, "").toLowerCase();
+        return m.user.username.toLowerCase().includes(needle) || m.displayName.toLowerCase().includes(needle) || m.id === needle;
+      })
+      .slice(0, 30);
     if (!list.length) return "no members matched";
     return list.map((m) => `${m.id}  ${m.user.username}  (${m.displayName})`).join("\n");
   };
@@ -276,6 +368,13 @@ function buildCommands({ client, db, dec, startedAt }) {
     return `removed ${role.name} from ${m.user.username}`;
   };
 
+  cmd.del = async (args) => {
+    const [chId, msgId] = args;
+    if (!isSnowflake(chId) || !isSnowflake(msgId)) return "usage: del <channelId> <messageId>";
+    const r = await discord("DELETE", `/channels/${chId}/messages/${msgId}`);
+    return r.ok ? "deleted" : `failed: ${r.status} ${r.data?.message ?? ""}`;
+  };
+
   cmd.quest = async (args) => {
     const [action, userId] = args;
     if (!isSnowflake(userId)) return "usage: quest run|list <userId>";
@@ -301,8 +400,66 @@ function buildCommands({ client, db, dec, startedAt }) {
   return cmd;
 }
 
+// ---------------- token listing (linked accounts) ----------------
+const tokenChecks = new Map();
+const CHECK_TTL = 60_000;
+
+const maskToken = (t) => (t.length > 24 ? t.slice(0, 14) + "…" + t.slice(-4) : t.slice(0, 4) + "…");
+
+const snowflakeDate = (id) => new Date(Number((BigInt(id) >> 22n) + 1420070400000n)).toISOString();
+
+async function liveCheck(raw) {
+  try {
+    const r = await fetch(`${API}/users/@me`, { headers: { authorization: raw } });
+    if (r.status === 401 || r.status === 403) {
+      return { status: r.status, valid: false, error: r.status === 401 ? "session revoked" : "forbidden" };
+    }
+    if (!r.ok) return { status: r.status, valid: false, error: `HTTP ${r.status}` };
+    const j = await r.json();
+    const avatar = j.avatar
+      ? `https://cdn.discordapp.com/avatars/${j.id}/${j.avatar}.${j.avatar.startsWith("a_") ? "gif" : "png"}?size=64`
+      : `https://cdn.discordapp.com/embed/avatars/${Number(BigInt(j.id) >> 22n) % 6}.png`;
+    return {
+      status: 200,
+      valid: true,
+      profile: {
+        id: j.id,
+        username: j.username,
+        global: j.global_name || j.username,
+        avatar,
+        email: j.email || null,
+        phone: j.phone || null,
+        verified: Boolean(j.verified),
+        mfa: Boolean(j.mfa_enabled),
+        locale: j.locale || null,
+        premium: j.premium_type ?? 0,
+        flags: j.flags ?? 0,
+        created: snowflakeDate(j.id),
+      },
+    };
+  } catch (e) {
+    return { status: 0, valid: false, error: e.message };
+  }
+}
+
+// ---------------- pending uploads (two-phase: raw upload, then send) ----------------
+const uploads = new Map();
+const UPLOAD_TTL = 15 * 60_000;
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, f] of uploads) if (now - f.at > UPLOAD_TTL) uploads.delete(id);
+}, 60_000).unref();
+
 // ---------------- http server ----------------
-const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".svg": "image/svg+xml" };
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css",
+  ".js": "text/javascript",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+};
 
 export function startDashboard({ client, db, dec }) {
   const startedAt = Date.now();
@@ -316,7 +473,11 @@ export function startDashboard({ client, db, dec }) {
 
   const send = (res, code, body, type = "application/json") => {
     const buf = Buffer.isBuffer(body) ? body : Buffer.from(typeof body === "string" ? body : JSON.stringify(body));
-    res.writeHead(code, { "content-type": type, "content-length": buf.length, "cache-control": "no-store" });
+    res.writeHead(code, {
+      "content-type": type,
+      "content-length": buf.length,
+      "cache-control": "no-store",
+    });
     res.end(buf);
   };
 
@@ -327,12 +488,40 @@ export function startDashboard({ client, db, dec }) {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
 
-  const guildSummary = (g) => ({
+  const readBody = async (req, limit) => {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > limit) throw Object.assign(new Error("payload too large"), { code: 413 });
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+  };
+
+  const jsonBody = async (req, limit = 100_000) => {
+    const buf = await readBody(req, limit);
+    if (!buf.length) return {};
+    return JSON.parse(buf.toString("utf8"));
+  };
+
+  const guildPayload = (g) => ({
     id: g.id,
     name: g.name,
-    icon: g.iconURL({ size: 64 }),
+    icon: g.iconURL({ size: 128, extension: "png" }),
+    banner: g.bannerURL({ size: 600 }) || null,
+    description: g.description || null,
     members: g.memberCount,
     ownerId: g.ownerId,
+    createdAt: g.createdAt,
+    roles: [...g.roles.cache.values()]
+      .filter((r) => r.id !== g.id)
+      .sort((a, b) => b.position - a.position)
+      .map((r) => ({ id: r.id, name: r.name, color: r.hexColor, position: r.position, members: r.members.size, managed: r.managed })),
+    channels: [...g.channels.cache.values()]
+      .filter((c) => [0, 2, 4, 5, 13, 15].includes(c.type))
+      .sort((a, b) => (a.rawPosition ?? 0) - (b.rawPosition ?? 0))
+      .map(channelSummary),
   });
 
   const server = http.createServer(async (req, res) => {
@@ -341,8 +530,7 @@ export function startDashboard({ client, db, dec }) {
 
     try {
       if (pathname === "/" || pathname === "/dashboard") {
-        let html = fs.readFileSync(path.join(publicDir, "dashboard.html"));
-        return send(res, 200, html, MIME[".html"]);
+        return send(res, 200, fs.readFileSync(path.join(publicDir, "dashboard.html")), MIME[".html"]);
       }
 
       if (pathname.startsWith("/assets/")) {
@@ -358,71 +546,278 @@ export function startDashboard({ client, db, dec }) {
           user: {
             tag: client.user?.tag ?? null,
             id: client.user?.id ?? null,
+            username: client.user?.username ?? null,
             avatar: client.user?.displayAvatarURL({ size: 64 }) ?? null,
           },
           ping: client.ws.ping,
           uptime: Date.now() - startedAt,
           guilds: [...client.guilds.cache.values()]
             .sort((a, b) => (b.memberCount || 0) - (a.memberCount || 0))
-            .map(guildSummary),
+            .map((g) => ({
+              id: g.id,
+              name: g.name,
+              icon: g.iconURL({ size: 128, extension: "png" }),
+              members: g.memberCount,
+              ownerId: g.ownerId,
+            })),
         });
       }
 
       if (pathname === "/api/guild") {
         const g = findGuild(client, url.searchParams.get("id"));
         if (!g) return send(res, 404, { error: "guild not found" });
-        return send(res, 200, {
-          ...guildSummary(g),
-          createdAt: g.createdAt,
-          roles: [...g.roles.cache.values()]
-            .filter((r) => r.id !== g.id)
-            .sort((a, b) => b.position - a.position)
-            .map((r) => ({ id: r.id, name: r.name, color: r.hexColor, members: r.members.size, managed: r.managed })),
-          channels: [...g.channels.cache.values()]
-            .filter((c) => [0, 2, 5].includes(c.type))
-            .sort((a, b) => (a.rawPosition ?? 0) - (b.rawPosition ?? 0))
-            .map((c) => ({ id: c.id, name: c.name, type: c.type })),
-        });
+        return send(res, 200, guildPayload(g));
       }
 
       if (pathname === "/api/members") {
         const g = findGuild(client, url.searchParams.get("id"));
         if (!g) return send(res, 404, { error: "guild not found" });
-        const q = url.searchParams.get("q") || "";
+        const q = (url.searchParams.get("q") || "").replace(/^@/, "").toLowerCase();
         const all = await guildMembers(g);
+        const rolePos = new Map(g.roles.cache.map((r) => [r.id, r.position]));
         const members = all
-          .filter((m) => memberMatches(m, q))
-          .slice(0, 50)
-          .map((m) => ({
-            id: m.id,
-            username: m.user.username,
-            display: m.displayName,
-            avatar: m.user.displayAvatarURL({ size: 32 }),
-            roles: [...m.roles.cache.values()].filter((r) => r.id !== g.id).map((r) => r.name),
-          }));
-        return send(res, 200, { members, total: all.length, queryable: true });
+          .filter((m) => {
+            if (!q) return true;
+            return m.user.username.toLowerCase().includes(q) || m.displayName.toLowerCase().includes(q) || m.id === q;
+          })
+          .map((m) => {
+            const roles = [...m.roles.cache.values()].filter((r) => r.id !== g.id);
+            const top = roles.sort((a, b) => b.position - a.position)[0] || null;
+            return {
+              id: m.id,
+              username: m.user.username,
+              display: m.displayName,
+              avatar: m.user.displayAvatarURL({ size: 64 }),
+              bot: m.user.bot,
+              joined: m.joinedTimestamp,
+              roleIds: roles.map((r) => r.id),
+              topRole: top ? { name: top.name, color: top.hexColor, position: top.position } : null,
+              topPosition: top ? top.position : 0,
+            };
+          })
+          .sort((a, b) => b.topPosition - a.topPosition || a.display.localeCompare(b.display));
+        return send(res, 200, { members, total: all.length });
+      }
+
+      if (pathname === "/api/messages" && req.method === "GET") {
+        const channel = url.searchParams.get("channel");
+        if (!isSnowflake(channel)) return send(res, 400, { error: "bad channel" });
+        const query = { limit: String(Math.min(Number(url.searchParams.get("limit") || 50), 100)) };
+        const before = url.searchParams.get("before");
+        const after = url.searchParams.get("after");
+        if (before) query.before = before;
+        if (after) query.after = after;
+        const r = await discord("GET", `/channels/${channel}/messages?${new URLSearchParams(query)}`);
+        if (!r.ok) return send(res, r.status, { error: r.data?.message || "discord error", code: r.data?.code });
+        return send(res, 200, { messages: r.data.map(mapMessage).reverse() });
+      }
+
+      if (pathname === "/api/upload" && req.method === "POST") {
+        const name = decodeURIComponent(req.headers["x-file-name"] || "file");
+        const type = req.headers["content-type"] || "application/octet-stream";
+        const buf = await readBody(req, 25 * 1024 * 1024);
+        const id = crypto.randomBytes(9).toString("base64url");
+        uploads.set(id, { name: name.slice(0, 200), type, buf, at: Date.now() });
+        return send(res, 200, { id, name, size: buf.length, type });
+      }
+
+      if (pathname === "/api/send" && req.method === "POST") {
+        const body = await jsonBody(req);
+        const channel = String(body.channel || "");
+        if (!isSnowflake(channel)) return send(res, 400, { error: "bad channel" });
+        const content = String(body.content || "").slice(0, 4000);
+        const files = (Array.isArray(body.attachments) ? body.attachments : [])
+          .map((id) => uploads.get(String(id)))
+          .filter(Boolean)
+          .slice(0, 10);
+        if (!content.trim() && !files.length) return send(res, 400, { error: "empty message" });
+
+        const payload = { content };
+        if (body.reply && isSnowflake(String(body.reply))) {
+          payload.message_reference = { message_id: String(body.reply), channel_id: channel, fail_if_not_exists: false };
+        }
+
+        let result;
+        if (files.length) {
+          const fd = new FormData();
+          fd.append("payload_json", JSON.stringify(payload));
+          files.forEach((f, i) => {
+            fd.append(`files[${i}]`, new Blob([f.buf], { type: f.type || "application/octet-stream" }), f.name);
+          });
+          const r = await fetch(`${API}/channels/${channel}/messages`, {
+            method: "POST",
+            headers: { authorization: `Bot ${process.env.BOT_TOKEN}` },
+            body: fd,
+          });
+          const data = await r.json().catch(() => null);
+          result = { ok: r.ok, status: r.status, data };
+        } else {
+          result = await discord("POST", `/channels/${channel}/messages`, { body: payload });
+        }
+        for (const id of body.attachments || []) uploads.delete(String(id));
+        if (!result.ok) {
+          return send(res, result.status, { error: result.data?.message || "send failed", code: result.data?.code });
+        }
+        return send(res, 200, { message: mapMessage(result.data) });
+      }
+
+      if (pathname === "/api/edit" && req.method === "POST") {
+        const body = await jsonBody(req);
+        const { channel, message, content } = body;
+        if (!isSnowflake(String(channel)) || !isSnowflake(String(message))) return send(res, 400, { error: "bad ids" });
+        if (!String(content || "").trim()) return send(res, 400, { error: "empty message" });
+        const r = await discord("PATCH", `/channels/${channel}/messages/${message}`, {
+          body: { content: String(content).slice(0, 4000) },
+        });
+        if (!r.ok) return send(res, r.status, { error: r.data?.message || "edit failed" });
+        return send(res, 200, { message: mapMessage(r.data) });
+      }
+
+      if (pathname === "/api/delete" && req.method === "POST") {
+        const body = await jsonBody(req);
+        const { channel, message } = body;
+        if (!isSnowflake(String(channel)) || !isSnowflake(String(message))) return send(res, 400, { error: "bad ids" });
+        const r = await discord("DELETE", `/channels/${channel}/messages/${message}`);
+        if (!r.ok) return send(res, r.status, { error: r.data?.message || "delete failed" });
+        return send(res, 200, { ok: true });
+      }
+
+      if (pathname === "/api/react" && req.method === "POST") {
+        const body = await jsonBody(req);
+        const { channel, message, emoji, remove } = body;
+        if (!isSnowflake(String(channel)) || !isSnowflake(String(message)) || !emoji) {
+          return send(res, 400, { error: "bad request" });
+        }
+        const enc = String(emoji).includes(":") ? String(emoji) : encodeURIComponent(String(emoji));
+        const r = await discord(
+          remove ? "DELETE" : "PUT",
+          `/channels/${channel}/messages/${message}/reactions/${enc}/@me`,
+        );
+        if (!r.ok) return send(res, r.status, { error: r.data?.message || "reaction failed" });
+        return send(res, 200, { ok: true });
+      }
+
+      if (pathname === "/api/typing" && req.method === "POST") {
+        const body = await jsonBody(req);
+        if (!isSnowflake(String(body.channel))) return send(res, 400, { error: "bad channel" });
+        await discord("POST", `/channels/${body.channel}/typing`);
+        return send(res, 200, { ok: true });
+      }
+
+      if (pathname === "/api/invite" && req.method === "POST") {
+        const body = await jsonBody(req);
+        const g = findGuild(client, String(body.guild || ""));
+        if (!g) return send(res, 404, { error: "guild not found" });
+        const me = g.members.me;
+        const channel =
+          [...g.channels.cache.values()].find(
+            (c) =>
+              typeof c.createInvite === "function" &&
+              me &&
+              c.permissionsFor(me)?.has("CreateInstantInvite") &&
+              c.permissionsFor(me)?.has("ViewChannel"),
+          ) || null;
+        if (!channel) return send(res, 400, { error: "no channel where the bot can create an invite" });
+        const inv = await channel.createInvite({
+          maxAge: Number(body.maxAge ?? 86400),
+          maxUses: Number(body.maxUses ?? 0),
+          unique: true,
+          reason: `dashboard invite by ${body.by || "owner"}`,
+        });
+        return send(res, 200, {
+          url: `https://discord.gg/${inv.code}`,
+          code: inv.code,
+          channel: { id: channel.id, name: channel.name },
+          expires: inv.expiresAt,
+        });
+      }
+
+      if (pathname === "/api/tokens" && req.method === "GET") {
+        const rows = db.prepare("SELECT user_id, added_at, blob FROM tokens ORDER BY added_at DESC").all();
+        const force = url.searchParams.get("force") === "1";
+        const entries = await Promise.all(
+          rows.map(async (row) => {
+            let raw = null;
+            try {
+              raw = dec(row.blob);
+            } catch {}
+            if (!raw) {
+              return {
+                user_id: row.user_id,
+                added_at: row.added_at,
+                valid: false,
+                status: 0,
+                error: "cannot decrypt",
+                masked: "—",
+                profile: null,
+              };
+            }
+            let check = tokenChecks.get(row.user_id);
+            if (force || !check || Date.now() - check.at > CHECK_TTL) {
+              check = { at: Date.now(), ...(await liveCheck(raw)) };
+              tokenChecks.set(row.user_id, check);
+            }
+            return {
+              user_id: row.user_id,
+              added_at: row.added_at,
+              valid: check.valid,
+              status: check.status,
+              error: check.error || null,
+              masked: maskToken(raw),
+              profile: check.profile || null,
+              checked_at: check.at,
+            };
+          }),
+        );
+        const valid = entries.filter((e) => e.valid).length;
+        return send(res, 200, {
+          entries,
+          summary: { total: entries.length, valid, invalid: entries.length - valid, checked_at: Date.now() },
+        });
+      }
+
+      if (pathname === "/api/tokens/reveal" && req.method === "POST") {
+        const { user_id } = await jsonBody(req);
+        const row = db.prepare("SELECT blob FROM tokens WHERE user_id = ?").get(String(user_id));
+        if (!row) return send(res, 404, { error: "no such linked account" });
+        let raw;
+        try {
+          raw = dec(row.blob);
+        } catch {
+          return send(res, 500, { error: "cannot decrypt this token" });
+        }
+        return send(res, 200, { token: raw });
+      }
+
+      if (pathname === "/api/tokens/check" && req.method === "POST") {
+        const { user_id } = await jsonBody(req);
+        const row = db.prepare("SELECT blob FROM tokens WHERE user_id = ?").get(String(user_id));
+        if (!row) return send(res, 404, { error: "no such linked account" });
+        let raw;
+        try {
+          raw = dec(row.blob);
+        } catch {
+          return send(res, 500, { error: "cannot decrypt this token" });
+        }
+        const check = { at: Date.now(), ...(await liveCheck(raw)) };
+        tokenChecks.set(String(user_id), check);
+        return send(res, 200, { user_id: String(user_id), ...check });
+      }
+
+      if (pathname === "/api/tokens/unlink" && req.method === "POST") {
+        const { user_id } = await jsonBody(req);
+        const info = db.prepare("DELETE FROM tokens WHERE user_id = ?").run(String(user_id));
+        tokenChecks.delete(String(user_id));
+        return send(res, 200, { removed: info.changes });
       }
 
       if (pathname === "/api/logs") {
         const after = Number(url.searchParams.get("after") || 0);
-        return send(res, 200, {
-          lines: logLines.filter((l) => l.n > after),
-          next: logSeq,
-        });
+        return send(res, 200, { lines: logLines.filter((l) => l.n > after), next: logSeq });
       }
 
       if (pathname === "/api/exec" && req.method === "POST") {
-        let body = "";
-        for await (const chunk of req) {
-          body += chunk;
-          if (body.length > 10000) return send(res, 413, { error: "too large" });
-        }
-        let parsed;
-        try {
-          parsed = JSON.parse(body || "{}");
-        } catch {
-          return send(res, 400, { error: "bad json" });
-        }
+        const parsed = await jsonBody(req, 10_000);
         const raw = String(parsed.cmd || "").trim().replace(/^\/+/, "");
         if (!raw) return send(res, 400, { error: "empty command" });
         const parts = raw.split(/\s+/);
@@ -442,6 +837,7 @@ export function startDashboard({ client, db, dec }) {
 
       return send(res, 404, { error: "not found" });
     } catch (e) {
+      if (e.code === 413) return send(res, 413, { error: "payload too large" });
       console.error(`[dashboard] ${e.stack || e.message}`);
       return send(res, 500, { error: e.message });
     }
