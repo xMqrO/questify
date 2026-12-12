@@ -15,6 +15,26 @@ Discord bot that automates Discord quests (game, stream, video, activity, achiev
 - `/hypesquad house` sets HypeSquad house (bravery/brilliance/balance)
 - `/help` help panel
 
+## Auto-claim captcha solving (optional)
+
+Discord gates `claim-reward` behind Enterprise hCaptcha. With a [NoneCap](https://nonecap.com) key the bot solves the challenge and retries the claim automatically; without a key it behaves exactly as before and marks captcha-gated quests `needs_manual`.
+
+```
+NONECAP_KEY=nc_live_...
+# Optional
+CAPTCHA_PROXY=http://user:pass@host:port   # sticky exit: Discord binds the token to the solve IP
+CAPTCHA_TIMEOUT_MS=120000
+CAPTCHA_SOLVER=off                         # disable solving without removing the key
+```
+
+How it works:
+
+- A failed claim returns `captcha_sitekey`, and often `captcha_rqdata` / `captcha_rqtoken` / `captcha_session_id`.
+- The sitekey and **fresh** `rqdata` are sent to the solver as an `hcaptcha_enterprise` task.
+- The solved `P1_` token is replayed as `X-Captcha-Key`, with `X-Captcha-Rqtoken` and `X-Captcha-Session-Id` when present, and the solver's `user_agent` as `User-Agent`.
+- A solve that Discord accepts is reported `accepted`; a rejected one is reported `rejected` and the loop asks for a fresh challenge. Failed solves are not billed.
+- Proxyless solves egress from the solver's pool. If claims keep returning `invalid-response` while the token is valid, set `CAPTCHA_PROXY` to a sticky proxy on the account's own network.
+
 ## Web dashboard
 
 The bot serves a token-gated control panel on `PORT` (default `8080`).

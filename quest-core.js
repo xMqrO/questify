@@ -1,6 +1,7 @@
 
 import crypto from "node:crypto";
 import { USER_AGENT, SUPER_PROPERTIES } from "./discord-client.js";
+import { solveHcaptcha, reportSolve } from "./quest-captcha.js";
 
 const API = "https://discord.com/api/v9";
 
@@ -72,7 +73,7 @@ class HttpError extends Error {
   }
 }
 
-async function req(token, method, path, body, attempt = 0) {
+async function req(token, method, path, body, attempt = 0, extraHeaders = null) {
   await throttle(token);
 
   const res = await fetch(API + path, {
@@ -86,6 +87,7 @@ async function req(token, method, path, body, attempt = 0) {
       "Content-Type": "application/json",
       Accept: "*/*",
       "Accept-Language": "en-US,en;q=0.9",
+      ...(extraHeaders ?? {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -93,14 +95,14 @@ async function req(token, method, path, body, attempt = 0) {
   if (res.status === 429 && attempt < 6) {
     const wait = retryAfterMs(res) || 5000;
     pauseToken(token, wait + rnd(400, 1200));
-    return req(token, method, path, body, attempt + 1);
+    return req(token, method, path, body, attempt + 1, extraHeaders);
   }
 
   noteRateLimit(token, res);
 
   if (res.status >= 500 && attempt < 5) {
     await sleep(2 ** attempt * 1000 + rnd(200, 800));
-    return req(token, method, path, body, attempt + 1);
+    return req(token, method, path, body, attempt + 1, extraHeaders);
   }
 
   const text = await res.text();
@@ -360,17 +362,69 @@ const claimBody = (quest) => ({
   traffic_metadata_sealed: sealedFor(quest),
 });
 
+// Discord replies to a blocked claim with the hCaptcha challenge inline. The
+// token has to be solved against this exact sitekey+rqdata and replayed with
+// the matching rqtoken/session headers, or Discord answers invalid-response.
+function captchaFrom(body) {
+  const sitekey = body?.captcha_sitekey;
+  if (!sitekey) return null;
+  return {
+    sitekey,
+    rqdata: body.captcha_rqdata || null,
+    rqtoken: body.captcha_rqtoken || null,
+    sessionId: body.captcha_session_id || null,
+  };
+}
+
+function captchaHeaders(solve, challenge) {
+  const headers = { "X-Captcha-Key": solve.token };
+  if (challenge.rqtoken) headers["X-Captcha-Rqtoken"] = challenge.rqtoken;
+  if (challenge.sessionId) headers["X-Captcha-Session-Id"] = challenge.sessionId;
+  // The solver documents that sites reject a token presented under a different
+  // browser build than the one that solved it.
+  if (solve.userAgent) headers["User-Agent"] = solve.userAgent;
+  return headers;
+}
+
 async function claim(ctx, quest) {
+  let solveHeaders = null;
+
   for (let i = 0; i < 4; i++) {
     await sleep(rnd(2500, 6000));
     try {
-      await req(ctx.token, "POST", `/quests/${quest.id}/claim-reward`, claimBody(quest));
+      await req(ctx.token, "POST", `/quests/${quest.id}/claim-reward`, claimBody(quest), 0, solveHeaders);
       return "claimed";
     } catch (e) {
       if (e.status === 404) return "gone";
       if (e.status === 401) throw e;
-      
-      if (e.body?.captcha_key || e.body?.captcha_sitekey) return "needs_manual";
+
+      const challenge = captchaFrom(e.body);
+      if (challenge) {
+        let solve;
+        try {
+          solve = await solveHcaptcha(challenge);
+        } catch (solverError) {
+          // No solver configured, out of credits, or the challenge expired:
+          // the quest stays completed and the user claims it by hand.
+          return "needs_manual";
+        }
+
+        solveHeaders = captchaHeaders(solve, challenge);
+        try {
+          await req(ctx.token, "POST", `/quests/${quest.id}/claim-reward`, claimBody(quest), 0, solveHeaders);
+          await reportSolve(solve.solveId, "accepted");
+          return "claimed";
+        } catch (retryError) {
+          if (retryError.status === 404) return "gone";
+          if (retryError.status === 401) throw retryError;
+          const stillChallenged = captchaFrom(retryError.body);
+          if (!stillChallenged) return "failed";
+          await reportSolve(solve.solveId, "rejected");
+          // The challenge is single-use; loop back for a fresh one.
+          continue;
+        }
+      }
+
       if (e.status >= 400 && e.status < 500) return "failed";
       if (i === 3) return "failed";
       await sleep(5000 * (i + 1));

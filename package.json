@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node bot.js",
     "test": "node --test",
-    "check": "node --check bot.js && node --check quest-feed.js && node --check quest-monitor.js && node --check quest-notifications.js"
+    "check": "node --check bot.js && node --check quest-feed.js && node --check quest-monitor.js && node --check quest-notifications.js && node --check quest-core.js && node --check quest-captcha.js"
   },
   "dependencies": {
     "better-sqlite3": "^12.11.1",
