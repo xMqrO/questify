@@ -252,7 +252,6 @@ function questCommandData() {
     .setDescription("Manage Discord quests and server-wide new quest alerts")
     .addSubcommand((s) => s.setName("link").setDescription("Submit your token"))
     .addSubcommand((s) => s.setName("run").setDescription("Start a run now"))
-    .addSubcommand((s) => s.setName("claim").setDescription("Claim rewards for completed quests"))
     .addSubcommand((s) => s.setName("unlink").setDescription("Delete your stored token")))
     .toJSON();
 }
@@ -371,7 +370,7 @@ client.on("interactionCreate", async (i) => {
         "**🚀 Getting started**\n" +
           "1. `/quests link` → paste your **Authorization** token (DevTools → Network → any request → Authorization header).\n" +
           "2. `/quests run` → pick quests, then **Run selected**.\n" +
-          "3. `/quests claim` → claim rewards once quests finish.\n" +
+          "3. Claim rewards in the Discord app once a quest finishes.\n" +
           "Revoke anytime: Discord → Settings → Devices.",
       ),
     );
@@ -381,7 +380,6 @@ client.on("interactionCreate", async (i) => {
         "**📜 Commands**\n" +
           "`/quests link` — store your token (AES-256-GCM encrypted)\n" +
           "`/quests run` — open the quest selection panel\n" +
-          "`/quests claim` — claim completed-but-unclaimed rewards\n" +
           "`/quests unlink` — delete your stored token\n" +
           "`/quests notify enable|disable|status` — server role alerts (Manage Server)\n" +
           "`/badges name:...` — forge game-time / played-games / HypeSquad badges\n" +
@@ -545,7 +543,7 @@ client.on("interactionCreate", async (i) => {
       const upcoming = items.filter((q) => q.status === "upcoming");
       const expired = items.filter((q) => q.status === "expired");
 
-      const note = `-# All quests visible to this account (+${excludedCount} excluded). Run: /quests run · Claim: /quests claim`;
+      const note = `-# All quests visible to this account (+${excludedCount} excluded). Run: /quests run`;
       const take = budget(CV2_TEXT_LIMIT - note.length);
       const container = panel(0x5865f2);
       container.addTextDisplayComponents(
@@ -686,7 +684,7 @@ client.on("interactionCreate", async (i) => {
         "**Why nothing to run?**\n" +
         `Active: ${counts.active || 0} · Completed: ${counts.completed || 0} · ` +
         `Expired: ${counts.expired || 0} · Upcoming: ${counts.upcoming || 0}\n` +
-        (counts.completed ? "Use `/quests claim` to claim completed rewards.\n" : "") +
+        (counts.completed ? "Completed quests can be claimed in the Discord app.\n" : "") +
         (counts.upcoming ? "Some quests haven't started yet — check back later.\n" : "") +
         (counts.expired ? "Expired quests can no longer be completed.\n" : "");
       const note = `-# Nothing to run right now (+${excludedCount} excluded).`;

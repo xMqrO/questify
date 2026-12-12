@@ -6,7 +6,6 @@ Discord bot that automates Discord quests (game, stream, video, activity, achiev
 
 - `/quests link` stores your token (AES-256-GCM encrypted at rest)
 - `/quests run` lists every quest Discord exposes for the account, then runs the selected ones or all of them
-- `/quests claim` claims completed-but-unclaimed rewards
 - `/quests unlink` deletes your stored token
 - `/quests notify enable channel role` monitors new quests and pings a server role
 - `/quests notify disable` stops server alerts; `/quests notify status` shows health
