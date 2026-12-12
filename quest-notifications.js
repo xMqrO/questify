@@ -37,9 +37,8 @@ export function validateNotificationDestination(guild, channel, role, member) {
   if (!permissions?.has([
     PermissionFlagsBits.ViewChannel,
     PermissionFlagsBits.SendMessages,
-    PermissionFlagsBits.EmbedLinks,
   ])) {
-    throw new Error("I need View Channel, Send Messages, and Embed Links in that channel.");
+    throw new Error("I need View Channel and Send Messages in that channel.");
   }
   if (!role.mentionable && !permissions.has(PermissionFlagsBits.MentionEveryone)) {
     throw new Error("Make that role mentionable, or grant me Mention All Roles in that channel.");
