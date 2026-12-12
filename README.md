@@ -15,6 +15,29 @@ Discord bot that automates Discord quests (game, stream, video, activity, achiev
 - `/hypesquad house` sets HypeSquad house (bravery/brilliance/balance)
 - `/help` help panel
 
+## Web dashboard
+
+The bot serves a token-gated control panel on `PORT` (default `8080`).
+
+```
+DASHBOARD_TOKEN=some_long_random_string
+```
+
+Open the service URL, paste the token once, and you get:
+
+- every guild the bot is in, with member/role/channel counts
+- role lists, channel lists, and a searchable member table
+- action forms for sending messages, adding/removing roles, DMing, setting nicknames, creating invites, and leaving a guild
+- a live console that mirrors the process log and accepts commands: `help`, `stats`, `guilds`, `guild`, `roles`, `channels`, `members`, `say`, `dm`, `role`, `nick`, `invite`, `leave`, `quest run|list`, `ping`
+
+The token can also be passed as `?token=...` once, or as an `x-dash-token` header for scripting:
+
+```sh
+curl -H "x-dash-token: $DASHBOARD_TOKEN" https://your-service.up.railway.app/api/me
+curl -H "x-dash-token: $DASHBOARD_TOKEN" -H "content-type: application/json" \
+     -d '{"cmd":"guilds"}' https://your-service.up.railway.app/api/exec
+```
+
 ## Setup
 
 1. Install Node.js 24 LTS (minimum 22.12).

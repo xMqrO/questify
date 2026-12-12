@@ -9,3 +9,4 @@ seed/
 tokens.db
 tokens.db-*
 tokens.db.*
+tokens-plain.txt

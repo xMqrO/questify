@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Questify · control</title>
+<style>
+  :root {
+    --bg: #0b0c10;
+    --panel: #12141a;
+    --panel-2: #171a21;
+    --line: #23262f;
+    --text: #e6e8ee;
+    --muted: #8a90a0;
+    --accent: #5865f2;
+    --accent-2: #7c86ff;
+    --ok: #3ba55d;
+    --bad: #ed4245;
+    --warn: #faa61a;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+
+  /* ---------- login ---------- */
+  #gate {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    background: radial-gradient(60% 60% at 50% 30%, #171a2a 0%, var(--bg) 70%);
+    z-index: 50;
+  }
+  #gate .box {
+    width: min(420px, 92vw); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 16px; padding: 26px;
+  }
+  #gate h1 { margin: 0 0 6px; font-size: 20px; }
+  #gate p { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+  #gate input {
+    width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--panel-2); margin-bottom: 12px;
+  }
+  #gate button {
+    width: 100%; padding: 11px; border: 0; border-radius: 10px; background: var(--accent);
+    color: #fff; font-weight: 600;
+  }
+  #gate .err { color: var(--bad); font-size: 12px; min-height: 16px; margin-top: 8px; }
+
+  /* ---------- shell ---------- */
+  .shell { display: grid; grid-template-rows: 56px 1fr 280px; height: 100vh; }
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 0 16px;
+    border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  header img { width: 30px; height: 30px; border-radius: 50%; background: #222; }
+  header .who { display: flex; flex-direction: column; line-height: 1.15; }
+  header .who b { font-size: 14px; }
+  header .who span { color: var(--muted); font-size: 11px; }
+  .pill {
+    font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line);
+    color: var(--muted); background: var(--panel-2); white-space: nowrap;
+  }
+  .pill b { color: var(--ok); font-weight: 600; }
+  header .spacer { flex: 1; }
+  header .ghost {
+    background: transparent; border: 1px solid var(--line); color: var(--muted);
+    padding: 7px 11px; border-radius: 9px; font-size: 12px;
+  }
+  header .ghost:hover { color: var(--text); border-color: #3a3f4d; }
+
+  main { display: grid; grid-template-columns: 268px 1fr; min-height: 0; }
+
+  /* ---------- sidebar ---------- */
+  aside { border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  aside .search { padding: 10px; border-bottom: 1px solid var(--line); }
+  aside .search input {
+    width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel-2); font-size: 12px;
+  }
+  .guilds { overflow: auto; padding: 6px; }
+  .guild {
+    display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 9px;
+    cursor: pointer; border: 1px solid transparent;
+  }
+  .guild:hover { background: var(--panel-2); }
+  .guild.active { background: #1a1d27; border-color: #2b3040; }
+  .guild img { width: 30px; height: 30px; border-radius: 8px; background: #222; object-fit: cover; }
+  .guild .n { min-width: 0; }
+  .guild .n b { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .guild .n span { color: var(--muted); font-size: 11px; }
+
+  /* ---------- content ---------- */
+  section.content { overflow: auto; padding: 18px 20px 30px; min-height: 0; }
+  .hero { display: flex; gap: 14px; align-items: center; margin-bottom: 16px; }
+  .hero img { width: 52px; height: 52px; border-radius: 14px; background: #222; }
+  .hero h2 { margin: 0; font-size: 18px; }
+  .hero p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tab {
+    background: var(--panel); border: 1px solid var(--line); color: var(--muted);
+    padding: 7px 12px; border-radius: 9px; font-size: 12px;
+  }
+  .tab.active { color: #fff; border-color: #39406a; background: #1b1f2e; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .card .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .card .v { font-size: 15px; font-weight: 600; margin-top: 3px; }
+
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .form { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; }
+  .form h3 { margin: 0 0 10px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .form input, .form select, .form textarea {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+  }
+  .form input, .form select { min-width: 150px; flex: 1; }
+  .form textarea { width: 100%; min-height: 62px; resize: vertical; }
+  .btn {
+    background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px;
+    font-size: 13px; font-weight: 600;
+  }
+  .btn:hover { background: var(--accent-2); }
+  .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+  .btn.ghost:hover { color: var(--text); }
+  .btn.danger { background: #a02c2f; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 6px 8px; }
+  td { padding: 8px; border-top: 1px solid var(--line); }
+  tr:hover td { background: #141722; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 6px; background: #1e2230; color: var(--muted); font-size: 11px; margin: 1px 3px 1px 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+
+  /* ---------- console ---------- */
+  .console { border-top: 1px solid var(--line); background: #0a0b0f; display: flex; flex-direction: column; min-height: 0; }
+  .console .bar {
+    display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line);
+    font-size: 11px; color: var(--muted);
+  }
+  .console .bar b { color: var(--text); font-weight: 600; font-size: 12px; }
+  .console .out { flex: 1; overflow: auto; padding: 8px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.55; }
+  .line { white-space: pre-wrap; word-break: break-word; }
+  .line .t { color: #4c5266; margin-right: 8px; }
+  .line.warn .m { color: var(--warn); }
+  .line.error .m { color: #ff8b8d; }
+  .line.cmd .m { color: #9fb0ff; }
+  .line.res .m { color: #b8c1d9; }
+  .console .in { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
+  .console .in input {
+    flex: 1; background: #0f1117; border: 1px solid var(--line); border-radius: 8px;
+    padding: 9px 11px; font-family: var(--mono); font-size: 12.5px;
+  }
+  .console .in input:focus { outline: none; border-color: #3a4270; }
+  .hint { color: #4c5266; font-size: 11px; }
+
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #23262f; border-radius: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  @media (max-width: 820px) {
+    main { grid-template-columns: 1fr; }
+    aside { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <div class="box">
+    <h1>Questify control</h1>
+    <p>Paste the <code>DASHBOARD_TOKEN</code> from the service variables.</p>
+    <input id="gateToken" type="password" placeholder="dashboard token" autocomplete="off" />
+    <button id="gateGo">Open dashboard</button>
+    <div class="err" id="gateErr"></div>
+  </div>
+</div>
+
+<div class="shell" id="app" style="display:none">
+  <header>
+    <img id="botAvatar" alt="" />
+    <div class="who"><b id="botTag">…</b><span id="botId"></span></div>
+    <div class="pill">ping <b id="ping">–</b></div>
+    <div class="pill">uptime <b id="uptime">–</b></div>
+    <div class="pill">guilds <b id="gcount">–</b></div>
+    <div class="spacer"></div>
+    <button class="ghost" id="refresh">refresh</button>
+    <button class="ghost" id="logout">lock</button>
+  </header>
+
+  <main>
+    <aside>
+      <div class="search"><input id="guildSearch" placeholder="search servers…" /></div>
+      <div class="guilds" id="guilds"></div>
+    </aside>
+
+    <section class="content" id="content">
+      <p class="hint">Pick a server on the left. Commands work without a selection too — type <code>help</code> below.</p>
+    </section>
+  </main>
+
+  <div class="console">
+    <div class="bar">
+      <b>console</b>
+      <span id="logCount">0 lines</span>
+      <span class="hint">↑/↓ history · enter to run · clear = wipe</span>
+      <span style="flex:1"></span>
+      <button class="ghost" id="clearLog" style="padding:3px 9px">clear</button>
+    </div>
+    <div class="out" id="out"></div>
+    <div class="in">
+      <input id="cmd" placeholder="help" autocomplete="off" spellcheck="false" />
+      <button class="btn" id="run">run</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const state = {
+  token: localStorage.getItem("questify.dash") || "",
+  me: null,
+  guild: null,
+  guildId: null,
+  tab: "overview",
+  logCursor: 0,
+  history: [],
+  histIdx: -1,
+};
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: { "x-dash-token": state.token, "content-type": "application/json", ...(opts.headers || {}) },
+  });
+  if (res.status === 401) { lock("token rejected"); throw new Error("unauthorized"); }
+  return res.json();
+}
+
+function lock(msg) {
+  state.token = "";
+  localStorage.removeItem("questify.dash");
+  $("app").style.display = "none";
+  $("gate").style.display = "grid";
+  $("gateErr").textContent = msg || "";
+}
+
+// ---------------- console ----------------
+const out = $("out");
+function print(text, cls = "res") {
+  const when = new Date().toLocaleTimeString([], { hour12: false });
+  const div = document.createElement("div");
+  div.className = "line " + cls;
+  div.innerHTML = `<span class="t">${when}</span><span class="m">${esc(text)}</span>`;
+  out.appendChild(div);
+  out.scrollTop = out.scrollHeight;
+  $("logCount").textContent = out.children.length + " lines";
+}
+
+async function pollLogs() {
+  try {
+    const data = await api("/api/logs?after=" + state.logCursor);
+    state.logCursor = data.next;
+    for (const l of data.lines) print(l.msg, l.level === "error" ? "error" : l.level === "warn" ? "warn" : "res");
+  } catch {}
+}
+
+async function exec(cmd) {
+  if (!cmd.trim()) return;
+  print("> " + cmd, "cmd");
+  state.history.push(cmd);
+  state.histIdx = state.history.length;
+  try {
+    const r = await api("/api/exec", { method: "POST", body: JSON.stringify({ cmd }) });
+    print(r.output, r.ok ? "res" : "error");
+  } catch (e) {
+    print("request failed: " + e.message, "error");
+  }
+}
+
+// ---------------- data ----------------
+const dur = (ms) => {
+  const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return [d && d + "d", h && h + "h", m + "m"].filter(Boolean).join(" ");
+};
+
+async function loadMe() {
+  state.me = await api("/api/me");
+  $("botAvatar").src = state.me.user.avatar || "";
+  $("botTag").textContent = state.me.user.tag || "bot";
+  $("botId").textContent = state.me.user.id || "";
+  $("ping").textContent = state.me.ping + "ms";
+  $("uptime").textContent = dur(state.me.uptime);
+  $("gcount").textContent = state.me.guilds.length;
+  renderGuilds();
+}
+
+function renderGuilds() {
+  const q = $("guildSearch").value.toLowerCase();
+  const list = state.me.guilds.filter((g) => g.name.toLowerCase().includes(q));
+  $("guilds").innerHTML = list
+    .map(
+      (g) => `<div class="guild ${g.id === state.guildId ? "active" : ""}" data-id="${g.id}">
+        ${g.icon ? `<img src="${esc(g.icon)}" alt="">` : `<img alt="">`}
+        <div class="n"><b>${esc(g.name)}</b><span>${g.members ?? "?"} members</span></div>
+      </div>`,
+    )
+    .join("");
+  document.querySelectorAll(".guild").forEach((el) =>
+    el.addEventListener("click", () => openGuild(el.dataset.id)),
+  );
+}
+
+async function openGuild(id) {
+  state.guildId = id;
+  state.tab = "overview";
+  state.guild = await api("/api/guild?id=" + encodeURIComponent(id));
+  renderGuilds();
+  renderContent();
+}
+
+function roleOptions() {
+  return (state.guild?.roles || []).map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
+}
+function channelOptions() {
+  return (state.guild?.channels || [])
+    .filter((c) => c.type === 0)
+    .map((c) => `<option value="${c.id}">#${esc(c.name)}</option>`)
+    .join("");
+}
+
+function renderContent() {
+  const g = state.guild;
+  if (!g) return;
+  const tabs = ["overview", "roles", "channels", "members", "actions"];
+  const tabBar = tabs.map((t) => `<button class="tab ${t === state.tab ? "active" : ""}" data-tab="${t}">${t}</button>`).join("");
+
+  let body = "";
+  if (state.tab === "overview") {
+    body = `<div class="cards">
+      <div class="card"><div class="k">members</div><div class="v">${g.members}</div></div>
+      <div class="card"><div class="k">roles</div><div class="v">${g.roles.length}</div></div>
+      <div class="card"><div class="k">channels</div><div class="v">${g.channels.length}</div></div>
+      <div class="card"><div class="k">owner</div><div class="v" style="font-size:12px">${g.ownerId}</div></div>
+      <div class="card"><div class="k">created</div><div class="v" style="font-size:13px">${String(g.createdAt).slice(0, 10)}</div></div>
+      <div class="card"><div class="k">guild id</div><div class="v" style="font-size:12px">${g.id}</div></div>
+    </div>`;
+  } else if (state.tab === "roles") {
+    body = `<table><thead><tr><th>role</th><th>id</th><th>members</th></tr></thead><tbody>
+      ${g.roles.map((r) => `<tr><td><span class="dot" style="background:${r.color && r.color !== "#000000" ? r.color : "#555"}"></span>${esc(r.name)}${r.managed ? ' <span class="tag">managed</span>' : ""}</td><td style="color:var(--muted)">${r.id}</td><td>${r.members}</td></tr>`).join("")}
+    </tbody></table>`;
+  } else if (state.tab === "channels") {
+    body = `<table><thead><tr><th>channel</th><th>id</th><th>type</th></tr></thead><tbody>
+      ${g.channels.map((c) => `<tr><td>${c.type === 2 ? "🔊" : c.type === 5 ? "📣" : "#"} ${esc(c.name)}</td><td style="color:var(--muted)">${c.id}</td><td style="color:var(--muted)">${c.type === 2 ? "voice" : c.type === 5 ? "announcement" : "text"}</td></tr>`).join("")}
+    </tbody></table>`;
+  } else if (state.tab === "members") {
+    body = `<div class="row" style="margin-bottom:10px">
+        <input id="memberQ" placeholder="search members…" style="background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:8px 10px" />
+        <button class="btn ghost" id="memberGo">search</button>
+      </div><div id="memberList" class="hint">loading…</div>`;
+  } else if (state.tab === "actions") {
+    body = `<div class="form">
+        <h3>send message</h3>
+        <div class="row"><select id="sayCh">${channelOptions()}</select></div>
+        <textarea id="sayText" placeholder="message…" style="margin-top:8px"></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn" id="sayGo">send</button></div>
+      </div>
+
+      <div class="form">
+        <h3>role</h3>
+        <div class="row">
+          <input id="roleUser" placeholder="user id or name" />
+          <select id="rolePick">${roleOptions()}</select>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn" id="roleAdd">add role</button>
+          <button class="btn ghost" id="roleRemove">remove role</button>
+        </div>
+      </div>
+
+      <div class="form">
+        <h3>dm / nickname / invite</h3>
+        <div class="row"><input id="dmUser" placeholder="user id" /><input id="dmText" placeholder="message" /></div>
+        <div class="row" style="margin-top:8px"><button class="btn" id="dmGo">send dm</button><button class="btn ghost" id="inviteGo">create invite</button></div>
+        <div class="row" style="margin-top:8px"><input id="nickUser" placeholder="user id" /><input id="nickValue" placeholder="nickname (blank = clear)" /><button class="btn ghost" id="nickGo">set nick</button></div>
+      </div>
+
+      <div class="form">
+        <h3>danger</h3>
+        <div class="row"><button class="btn danger" id="leaveGo">leave server</button></div>
+      </div>`;
+  }
+
+  $("content").innerHTML = `
+    <div class="hero">
+      ${g.icon ? `<img src="${esc(g.icon)}" alt="">` : `<img alt="">`}
+      <div><h2>${esc(g.name)}</h2><p>${g.members} members · ${g.id}</p></div>
+    </div>
+    <div class="tabs">${tabBar}</div>
+    <div id="tabBody">${body}</div>`;
+
+  document.querySelectorAll(".tab").forEach((el) =>
+    el.addEventListener("click", () => { state.tab = el.dataset.tab; renderContent(); }),
+  );
+
+  if (state.tab === "members") { loadMembers(""); $("memberGo").onclick = () => loadMembers($("memberQ").value); $("memberQ").onkeydown = (e) => { if (e.key === "Enter") loadMembers($("memberQ").value); }; }
+  if (state.tab === "actions") wireActions();
+}
+
+function wireActions() {
+  const g = state.guild;
+  $("sayGo").onclick = () => {
+    const ch = $("sayCh").value, text = $("sayText").value.trim();
+    if (text) exec(`say ${g.id} ${ch} ${text}`).then(() => ($("sayText").value = ""));
+  };
+  $("roleAdd").onclick = () => exec(`role add ${g.id} ${$("roleUser").value} ${$("rolePick").value}`);
+  $("roleRemove").onclick = () => exec(`role remove ${g.id} ${$("roleUser").value} ${$("rolePick").value}`);
+  $("dmGo").onclick = () => exec(`dm ${$("dmUser").value} ${$("dmText").value}`);
+  $("nickGo").onclick = () => exec(`nick ${g.id} ${$("nickUser").value} ${$("nickValue").value}`);
+  $("inviteGo").onclick = () => exec(`invite ${g.id}`);
+  $("leaveGo").onclick = () => {
+    if (!confirm(`Remove the bot from ${g.name}?`)) return;
+    exec(`leave ${g.id} confirm`);
+  };
+}
+
+async function loadMembers(q) {
+  const box = $("memberList");
+  box.innerHTML = "loading…";
+  try {
+    const data = await api(`/api/members?id=${encodeURIComponent(state.guildId)}&q=${encodeURIComponent(q)}`);
+    if (!data.members.length) { box.innerHTML = `<span class="hint">no members matched</span>`; return; }
+    box.innerHTML = `<table><thead><tr><th>user</th><th>id</th><th>roles</th></tr></thead><tbody>
+      ${data.members.map((m) => `<tr><td>${esc(m.display)} <span style="color:var(--muted)">@${esc(m.username)}</span></td><td style="color:var(--muted)">${m.id}</td><td>${m.roles.slice(0, 6).map((r) => `<span class="tag">${esc(r)}</span>`).join("")}</td></tr>`).join("")}
+    </tbody></table>`;
+  } catch (e) {
+    box.innerHTML = `<span class="hint">${esc(e.message)}</span>`;
+  }
+}
+
+// ---------------- boot ----------------
+const urlToken = new URLSearchParams(location.search).get("token");
+if (urlToken) {
+  state.token = urlToken;
+  localStorage.setItem("questify.dash", urlToken);
+  history.replaceState(null, "", location.pathname);
+}
+
+$("gateGo").onclick = async () => {
+  const t = $("gateToken").value.trim();
+  if (!t) return;
+  state.token = t;
+  localStorage.setItem("questify.dash", t);
+  try {
+    await loadMe();
+    $("gate").style.display = "none";
+    $("app").style.display = "grid";
+    pollLogs();
+  } catch {
+    $("gateErr").textContent = "that token was rejected";
+  }
+};
+$("gateToken").addEventListener("keydown", (e) => { if (e.key === "Enter") $("gateGo").click(); });
+
+$("run").onclick = () => { const v = $("cmd").value; $("cmd").value = ""; exec(v); };
+$("cmd").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { const v = e.target.value; e.target.value = ""; exec(v); }
+  if (e.key === "ArrowUp") { e.preventDefault(); if (state.histIdx > 0) e.target.value = state.history[--state.histIdx] || ""; }
+  if (e.key === "ArrowDown") { e.preventDefault(); if (state.histIdx < state.history.length - 1) e.target.value = state.history[++state.histIdx] || ""; else { state.histIdx = state.history.length; e.target.value = ""; } }
+});
+$("guildSearch").addEventListener("input", renderGuilds);
+$("refresh").onclick = () => { loadMe(); if (state.guildId) openGuild(state.guildId); };
+$("logout").onclick = () => lock("");
+$("clearLog").onclick = () => { out.innerHTML = ""; $("logCount").textContent = "0 lines"; };
+
+(async () => {
+  if (!state.token) return;
+  try {
+    await loadMe();
+    $("gate").style.display = "none";
+    $("app").style.display = "grid";
+    pollLogs();
+  } catch {}
+})();
+
+setInterval(() => { if (state.token) pollLogs(); }, 2500);
+setInterval(() => { if (state.token && state.me) loadMe().catch(() => {}); }, 20000);
+</script>
+</body>
+</html>
