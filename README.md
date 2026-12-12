@@ -75,7 +75,7 @@ curl -H "x-dash-token: $DASHBOARD_TOKEN" -H "content-type: application/json" \
 ## Server role alerts
 
 1. Create a role such as **QuestAlerts**, and assign it to members who want pings.
-2. Give the bot **View Channel**, **Send Messages**, and **Embed Links** in the announcements channel.
+2. Give the bot **View Channel** and **Send Messages** in the announcements channel. Alerts are sent as Components V2 containers, so no Embed Links permission is needed.
 3. Make the chosen role mentionable, or grant the bot **Mention All Roles** in that channel. Alerts explicitly allow only the chosen role; they never use `@everyone` or mention individual users.
 4. As a member with **Manage Server**, link the account that will supply the quest feed using the existing `/quests link` command. Only the monitoring account needs to be linked, not role members.
 5. Run:
