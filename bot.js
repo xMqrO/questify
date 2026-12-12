@@ -637,6 +637,9 @@ client.on("interactionCreate", async (i) => {
 
     const claimed = results.filter((r) => r.status === "claimed").length;
     const manual = results.filter((r) => r.status === "needs_manual");
+    // A solved-but-refused captcha lands in "failed". Silence here would hide
+    // the quest entirely, so surface the link and the error that caused it.
+    const blocked = results.filter((r) => r.status === "failed" || (r.status === "error" && r.error));
 
     return i.editReply({
       content:
@@ -644,6 +647,11 @@ client.on("interactionCreate", async (i) => {
         (manual.length
           ? `\n\nCaptcha — claim these in the app:\n${manual
               .map((m) => `https://discord.com/quests/${m.id}`)
+              .join("\n")}`
+          : "") +
+        (blocked.length
+          ? `\n\nCould not claim ${blocked.length} — Discord refused the request:\n${blocked
+              .map((m) => `\`${m.name ?? m.id}\`${m.error ? ` — ${m.error}` : ""}`)
               .join("\n")}`
           : ""),
     });
