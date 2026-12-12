@@ -399,8 +399,7 @@ async function claim(ctx, quest) {
       if (e.status === 401) throw e;
 
       const challenge = captchaFrom(e.body);
-      if (challenge) {
-        let solve;
+      if (challenge) {        let solve;
         try {
           solve = await solveHcaptcha(challenge);
         } catch (solverError) {
@@ -420,7 +419,9 @@ async function claim(ctx, quest) {
           const stillChallenged = captchaFrom(retryError.body);
           if (!stillChallenged) return "failed";
           await reportSolve(solve.solveId, "rejected");
-          // The challenge is single-use; loop back for a fresh one.
+          // The challenge is single-use; drop the spent token so the next
+          // attempt asks Discord for a fresh one instead of replaying it.
+          solveHeaders = null;
           continue;
         }
       }
