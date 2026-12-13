@@ -1,6 +1,6 @@
 // Auto-generated from public/dashboard.html - DO NOT EDIT DIRECTLY
 export const DASHBOARD_HTML = `<!doctype html>
-<!-- build: 20261213232507 -->
+<!-- build: 20261213232752 -->
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -1593,7 +1593,11 @@ async function openGuild(id, opts = {}) {
     renderRail();
     renderChannels();
     renderMembers();
-    const target = opts.channelId ? g.channels.find((c) => c.id === opts.channelId) : null;
+    const target = opts.channelId
+      ? g.channels.find((c) => c.id === opts.channelId)
+      : opts.channelSlug
+      ? g.channels.find((c) => slugify(c.name) === opts.channelSlug)
+      : null;
     const first =
       target ||
       g.channels.filter((c) => c.type === 0 || c.type === 5).sort((a, b) => a.position - b.position)[0] || null;
@@ -1605,7 +1609,8 @@ async function openGuild(id, opts = {}) {
       \$("chanName").textContent = g.name;
       \$("chanTopic").textContent = "no text channels";
     }
-    setRoute("/guild/" + g.id + "/" + (first ? first.id : ""), Boolean(opts.fromRoute));
+    const chName = first ? g.channels.find((c) => c.id === first.id)?.name : "";
+    setRoute("/server/" + slugify(g.name) + (first ? "/" + slugify(chName) : ""), Boolean(opts.fromRoute));
     loadMembers(g.id);
   } catch (e) {
     toast(e.message);
@@ -1869,8 +1874,11 @@ async function openChannel(id, opts = {}) {
   state.channelId = id;
   state.view = "channel";
   if (!opts.silent && !opts.fromRoute) {
-    const gid = state.guildId || state.guild?.id;
-    if (gid) setRoute("/guild/" + gid + "/" + id);
+    const g = state.guild;
+    if (g) {
+      const ch = g.channels.find((c) => c.id === id);
+      setRoute("/server/" + slugify(g.name) + "/" + slugify(ch?.name || "channel"));
+    }
   }
   clearReply();
   for (const p of state.pending) URL.revokeObjectURL(p.preview);
@@ -2193,9 +2201,21 @@ function renderMe() {
 }
 
 // ---------------- url routing ----------------
+function slugify(s) {
+  return String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+\$/g, "") || "server";
+}
+
+function resolveGuildId(slug) {
+  const guilds = state.me?.guilds || [];
+  const bySlug = guilds.find((g) => slugify(g.name) === slug);
+  if (bySlug) return bySlug.id;
+  return guilds.find((g) => g.id === slug)?.id || null;
+}
+
 function parseRoute() {
   const seg = location.pathname.split("/").filter(Boolean);
   if (seg[0] === "tokens") return { name: "tokens" };
+  if (seg[0] === "server" && seg[1]) return { name: "server", serverSlug: seg[1], channelSlug: seg[2] || null };
   if (seg[0] === "guild" && seg[1]) return { name: "channel", guildId: seg[1], channelId: seg[2] || null };
   return { name: "home" };
 }
@@ -2213,7 +2233,13 @@ async function applyRoute() {
   try {
     const r = parseRoute();
     if (r.name === "tokens") await openTokens(false, { fromRoute: true });
-    else if (r.name === "channel") await openGuild(r.guildId, { fromRoute: true, channelId: r.channelId });
+    else if (r.name === "server") {
+      const gid = resolveGuildId(r.serverSlug);
+      if (!gid) {
+        openHome({ fromRoute: true });
+        toast("server not found");
+      } else await openGuild(gid, { fromRoute: true, channelSlug: r.channelSlug });
+    } else if (r.name === "channel") await openGuild(r.guildId, { fromRoute: true, channelId: r.channelId });
     else {
       openHome({ fromRoute: true });
       if (location.pathname === "/" || location.pathname === "/dashboard") setRoute("/servers", true);
