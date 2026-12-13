@@ -1,7 +1,9 @@
-FROM node:22-bookworm-slim
+FROM node:22-slim
+ARG CACHE_BUST=2
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
+RUN echo "Cache bust: ${CACHE_BUST}" > /dev/null
 COPY . .
 # Persistent volume lives at /app/data (Railway). Seed it once from the bundled
 # snapshot so linked accounts survive redeploys. -i tolerates stray CRLF.

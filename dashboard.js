@@ -483,6 +483,8 @@ const MIME = {
   ".ico": "image/x-icon",
 };
 
+import { DASHBOARD_HTML } from "./dashboard-html.js";
+
 export function startDashboard({ client, db, dec }) {
   const startedAt = Date.now();
   const token = process.env.DASHBOARD_TOKEN || crypto.randomBytes(12).toString("hex");
@@ -552,7 +554,7 @@ export function startDashboard({ client, db, dec }) {
 
     try {
       if (pathname === "/" || pathname === "/dashboard") {
-        return send(res, 200, fs.readFileSync(path.join(publicDir, "dashboard.html")), MIME[".html"]);
+        return send(res, 200, DASHBOARD_HTML, MIME[".html"]);
       }
 
       if (pathname.startsWith("/assets/")) {
