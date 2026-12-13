@@ -1,6 +1,6 @@
 // Auto-generated from public/dashboard.html - DO NOT EDIT DIRECTLY
 export const DASHBOARD_HTML = `<!doctype html>
-<!-- build: 20261213224856 -->
+<!-- build: 20261213232101 -->
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -1063,13 +1063,14 @@ function stripView() {
   \$("members").classList.add("hidden");
 }
 
-async function openTokens(force = false) {
+async function openTokens(force = false, opts = {}) {
   closeProfile();
   state.view = "tokens";
   state.guildId = null;
   state.guild = null;
   state.channelId = null;
   state.messages = [];
+  if (!opts.fromRoute) setRoute("#/tokens");
   stripView();
   \$("tokensBtn").classList.add("on");
   \$("guildName").textContent = "Linked tokens";
@@ -1576,7 +1577,7 @@ function openReactPicker(anchor, m) {
 }
 
 // ---------------- guild / channel ----------------
-async function openGuild(id) {
+async function openGuild(id, opts = {}) {
   closeProfile();
   try {
     const g = await api("/api/guild?id=" + encodeURIComponent(id));
@@ -1592,9 +1593,11 @@ async function openGuild(id) {
     renderRail();
     renderChannels();
     renderMembers();
+    const target = opts.channelId ? g.channels.find((c) => c.id === opts.channelId) : null;
     const first =
+      target ||
       g.channels.filter((c) => c.type === 0 || c.type === 5).sort((a, b) => a.position - b.position)[0] || null;
-    if (first) openChannel(first.id);
+    if (first) openChannel(first.id, { silent: true });
     else {
       \$("home").style.display = "none";
       \$("msgs").style.display = "none";
@@ -1602,6 +1605,7 @@ async function openGuild(id) {
       \$("chanName").textContent = g.name;
       \$("chanTopic").textContent = "no text channels";
     }
+    setRoute("#/guild/" + g.id + "/" + (first ? first.id : ""), Boolean(opts.fromRoute));
     loadMembers(g.id);
   } catch (e) {
     toast(e.message);
@@ -1860,10 +1864,14 @@ document.addEventListener("mousedown", (e) => {
 
 window.addEventListener("resize", () => positionProfile());
 
-async function openChannel(id) {
+async function openChannel(id, opts = {}) {
   closeProfile();
   state.channelId = id;
   state.view = "channel";
+  if (!opts.silent && !opts.fromRoute) {
+    const gid = state.guildId || state.guild?.id;
+    if (gid) setRoute("#/guild/" + gid + "/" + id);
+  }
   clearReply();
   for (const p of state.pending) URL.revokeObjectURL(p.preview);
   state.pending = [];
@@ -2184,6 +2192,39 @@ function renderMe() {
   \$("meAvatar").src = state.me.user.avatar || "";
 }
 
+// ---------------- url routing ----------------
+function parseRoute() {
+  const raw = (location.hash || "").replace(/^#\\/?/, "");
+  const seg = raw.split("/").filter(Boolean);
+  if (seg[0] === "tokens") return { name: "tokens" };
+  if (seg[0] === "guild" && seg[1]) return { name: "channel", guildId: seg[1], channelId: seg[2] || null };
+  return { name: "home" };
+}
+
+function setRoute(hash, replace) {
+  if (location.hash === hash) return;
+  if (replace) history.replaceState(null, "", hash);
+  else history.pushState(null, "", hash);
+}
+
+let applyingRoute = false;
+async function applyRoute() {
+  if (!state.token || applyingRoute) return;
+  applyingRoute = true;
+  try {
+    const r = parseRoute();
+    if (r.name === "tokens") await openTokens(false, { fromRoute: true });
+    else if (r.name === "channel") await openGuild(r.guildId, { fromRoute: true, channelId: r.channelId });
+    else openHome({ fromRoute: true });
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    applyingRoute = false;
+  }
+}
+
+window.addEventListener("popstate", () => { applyingRoute = false; applyRoute(); });
+
 async function boot() {
   state.me = await api("/api/me");
   renderMe();
@@ -2191,6 +2232,7 @@ async function boot() {
   renderHome();
   \$("gate").style.display = "none";
   \$("app").classList.remove("hidden");
+  await applyRoute();
   pollLogs();
 }
 
@@ -2211,7 +2253,7 @@ const urlTok = new URLSearchParams(location.search).get("token");
 if (urlTok) {
   state.token = urlTok;
   localStorage.setItem("questify.dash", urlTok);
-  history.replaceState(null, "", location.pathname);
+  history.replaceState(null, "", location.pathname + (location.hash || ""));
 }
 
 \$("guildHead").onclick = () => {
@@ -2224,13 +2266,14 @@ if (urlTok) {
   else toast("Open a server first");
 };
 
-function openHome() {
+function openHome(opts = {}) {
   closeProfile();
   state.view = "home";
   state.guildId = null;
   state.channelId = null;
   state.guild = null;
   state.messages = [];
+  if (!opts.fromRoute) setRoute("#/servers");
   \$("tokensView").style.display = "none";
   \$("guildName").textContent = "Servers";
   \$("topHash").style.display = "none";
