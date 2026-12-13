@@ -1,6 +1,6 @@
 // Auto-generated from public/dashboard.html - DO NOT EDIT DIRECTLY
 export const DASHBOARD_HTML = `<!doctype html>
-<!-- build: 20261213232752 -->
+<!-- build: 20261213232839 -->
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -2202,7 +2202,8 @@ function renderMe() {
 
 // ---------------- url routing ----------------
 function slugify(s) {
-  return String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+\$/g, "") || "server";
+  const base = String(s ?? "").normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "");
+  return base.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "-").replace(/^-+|-+\$/g, "") || "server";
 }
 
 function resolveGuildId(slug) {
