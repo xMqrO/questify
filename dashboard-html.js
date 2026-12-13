@@ -1,6 +1,6 @@
 // Auto-generated from public/dashboard.html - DO NOT EDIT DIRECTLY
 export const DASHBOARD_HTML = `<!doctype html>
-<!-- build: 20261213224251 -->
+<!-- build: 20261213224533 -->
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -1169,7 +1169,6 @@ function renderTokens() {
     "<button class='tfilter" + (filter === "all" ? " active" : "") + "' data-filter='all'>All</button>" +
     "<button class='tfilter" + (filter === "valid" ? " active" : "") + "' data-filter='valid'>Valid only</button>" +
     "<button class='tfilter" + (filter === "banned" ? " active" : "") + "' data-filter='banned'>Banned</button>" +
-    "<button class='btn' id='tokRefresh' style='margin-left:auto;align-self:center'>Re-check all</button>" +
     "</div>" +
     '<div class="tlist">' +
     (d.entries.length ? d.entries.map(tokenRowHtml).join("") : "<div class='tempty'>no linked tokens yet</div>") +
@@ -1274,7 +1273,8 @@ function renderTokens() {
       }
     };
 
-    row.querySelector("[data-act='ban']").onclick = async (ev) => {
+    const banBtn = row.querySelector("[data-act='ban']");
+    if (banBtn) banBtn.onclick = async (ev) => {
       ev.stopPropagation();
       const e = entry();
       if (!confirm("Ban " + (e?.profile?.global || id) + " from using the bot?")) return;
@@ -1295,7 +1295,8 @@ function renderTokens() {
       }
     };
 
-    row.querySelector("[data-act='unban']").onclick = async (ev) => {
+    const unbanBtn = row.querySelector("[data-act='unban']");
+    if (unbanBtn) unbanBtn.onclick = async (ev) => {
       ev.stopPropagation();
       const e = entry();
       if (!confirm("Unban " + (e?.profile?.global || id) + "?")) return;
