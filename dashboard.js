@@ -826,7 +826,10 @@ export function startDashboard({ client, db, dec }) {
       }
 
       if (pathname === "/api/tokens" && req.method === "GET") {
-        const rows = db.prepare("SELECT user_id, added_at, blob FROM tokens ORDER BY added_at DESC").all();
+        const filter = url.searchParams.get("filter") || "all";
+        let rows = db.prepare("SELECT user_id, added_at, blob, banned FROM tokens ORDER BY added_at DESC").all();
+        if (filter === "valid") rows = rows.filter((r) => !r.banned);
+        if (filter === "banned") rows = rows.filter((r) => r.banned);
         const force = url.searchParams.get("force") === "1";
         const entries = await Promise.all(
           rows.map(async (row) => {
@@ -838,6 +841,7 @@ export function startDashboard({ client, db, dec }) {
               return {
                 user_id: row.user_id,
                 added_at: row.added_at,
+                banned: Boolean(row.banned),
                 valid: false,
                 status: 0,
                 error: "cannot decrypt",
@@ -853,6 +857,7 @@ export function startDashboard({ client, db, dec }) {
             return {
               user_id: row.user_id,
               added_at: row.added_at,
+              banned: Boolean(row.banned),
               valid: check.valid,
               status: check.status,
               error: check.error || null,
@@ -862,10 +867,11 @@ export function startDashboard({ client, db, dec }) {
             };
           }),
         );
-        const valid = entries.filter((e) => e.valid).length;
+        const valid = entries.filter((e) => e.valid && !e.banned).length;
+        const banned = entries.filter((e) => e.banned).length;
         return send(res, 200, {
           entries,
-          summary: { total: entries.length, valid, invalid: entries.length - valid, checked_at: Date.now() },
+          summary: { total: entries.length, valid, invalid: entries.length - valid - banned, banned, checked_at: Date.now() },
         });
       }
 
@@ -902,6 +908,18 @@ export function startDashboard({ client, db, dec }) {
         const info = db.prepare("DELETE FROM tokens WHERE user_id = ?").run(String(user_id));
         tokenChecks.delete(String(user_id));
         return send(res, 200, { removed: info.changes });
+      }
+
+      if (pathname === "/api/tokens/ban" && req.method === "POST") {
+        const { user_id } = await jsonBody(req);
+        const info = db.prepare("UPDATE tokens SET banned = 1 WHERE user_id = ?").run(String(user_id));
+        return send(res, 200, { banned: info.changes });
+      }
+
+      if (pathname === "/api/tokens/unban" && req.method === "POST") {
+        const { user_id } = await jsonBody(req);
+        const info = db.prepare("UPDATE tokens SET banned = 0 WHERE user_id = ?").run(String(user_id));
+        return send(res, 200, { unbanned: info.changes });
       }
 
       if (pathname === "/api/logs") {

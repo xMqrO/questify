@@ -388,6 +388,18 @@
   .tstat { font-size: 12px; font-weight: 600; flex: none; }
   .tstat.valid { color: var(--green); }
   .tstat.invalid { color: var(--red); }
+  .tstat.banned { color: var(--orange); }
+  .trow.banned { opacity: 0.6; background: #3a2f1a; }
+  .trow.banned:hover { background: #453822; }
+  .dot.banned { background: var(--orange); }
+  .tfilters { display: flex; gap: 6px; margin: 12px 0; flex-wrap: wrap; }
+  .tfilter { font-size: 12px; padding: 6px 12px; border-radius: 4px; background: #26282d; color: var(--muted); border: 1px solid #2f3136; }
+  .tfilter.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .tfilter:hover:not(.active) { background: #35373c; color: var(--text); }
+  .mini.orange { background: var(--orange); }
+  .mini.orange:hover { background: #d4771a; }
+  .mini.green { background: var(--green); }
+  .mini.green:hover { background: #2ea04f; }
   .tacts { display: flex; gap: 5px; flex: none; }
   .tline2 { display: flex; align-items: center; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
   .ttok { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1 1 240px; max-width: 560px; }
@@ -820,6 +832,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const state = {
   token: localStorage.getItem("questify.dash") || "",
   view: "home",
+  tokenFilter: "all",
   me: null,
   guild: null,
   guildId: null,
@@ -1067,7 +1080,10 @@ async function openTokens(force = false) {
   renderRail();
   renderChannels();
   try {
-    const data = await api("/api/tokens" + (force ? "?force=1" : ""));
+    const filter = state.tokenFilter || "all";
+    const qs = force ? "?force=1" : "";
+    const sep = force ? "&" : "?";
+    const data = await api("/api/tokens" + qs + sep + "filter=" + filter);
     state.tokens = data;
     renderTokens();
   } catch (e) {
@@ -1081,16 +1097,19 @@ function tokenRowHtml(e) {
   const p = e.profile;
   const name = p ? p.global : "(name unavailable)";
   const sub = p ? "@" + p.username + " · " + e.user_id : "user id " + e.user_id;
+  const banned = e.banned;
   return (
-    "<div class='trow' data-row='" + e.user_id + "'>" +
-    "<span class='dot " + (e.valid ? "valid" : "invalid") + "' title='" + (e.valid ? "valid" : "dead") + "'></span>" +
+    "<div class='trow" + (banned ? " banned" : "") + "' data-row='" + e.user_id + "'>" +
+    "<span class='dot " + (banned ? "banned" : e.valid ? "valid" : "invalid") + "' title='" + (banned ? "banned" : e.valid ? "valid" : "dead") + "'></span>" +
     (p && p.avatar ? "<img class='tav' src='" + esc(p.avatar) + "' alt='' loading='lazy'>" : "<span class='tav'></span>") +
     "<div class='tmain'>" +
     "<div class='tline1'>" +
     "<div class='tn'><b>" + esc(name) + "</b><span>" + esc(sub) + "</span></div>" +
-    "<div class='tstat " + (e.valid ? "valid" : "invalid") + "'>" + (e.valid ? "valid" : "invalid") + "</div>" +
+    "<div class='tstat " + (banned ? "banned" : e.valid ? "valid" : "invalid") + "'>" + (banned ? "banned" : e.valid ? "valid" : "invalid") + "</div>" +
     "<div class='tacts'><button class='mini' data-act='check'>check</button>" +
-    "<button class='mini red' data-act='unlink'>unlink</button></div>" +
+    "<button class='mini red' data-act='unlink'>unlink</button>" +
+    (banned ? "<button class='mini green' data-act='unban'>unban</button>" : "<button class='mini orange' data-act='ban'>ban</button>") +
+    "</div>" +
     "</div>" +
     "<div class='tline2'>" +
     "<div class='ttok'><code data-mask" + (state.revealed[e.user_id] ? " class='revealed'" : "") + ">" +
@@ -1132,14 +1151,22 @@ function renderTokens() {
   const d = state.tokens;
   if (!d) return;
   const s = d.summary;
+  const filter = state.tokenFilter || "all";
   view.innerHTML =
     '<div class="tpage">' +
     "<h1>Linked tokens</h1>" +
-    '<div class="sub">' + s.total + " accounts · " + s.valid + " valid · " + s.invalid + " dead · checked " + esc(fmtDate(s.checked_at)) + "</div>" +
+    '<div class="sub">' + s.total + " accounts · " + s.valid + " valid · " + s.invalid + " dead" + (s.banned !== undefined ? " · " + s.banned + " banned" : "") + " · checked " + esc(fmtDate(s.checked_at)) + "</div>" +
     '<div class="tsum">' +
     "<div class='tcard'><div class='k'>total</div><div class='v'>" + s.total + "</div></div>" +
     "<div class='tcard'><div class='k'>valid</div><div class='v' style='color:var(--green)'>" + s.valid + "</div></div>" +
     "<div class='tcard'><div class='k'>dead</div><div class='v' style='color:var(--red)'>" + s.invalid + "</div></div>" +
+    (s.banned !== undefined ? "<div class='tcard'><div class='k'>banned</div><div class='v' style='color:var(--orange)'>" + s.banned + "</div></div>" : "") +
+    "<button class='btn' id='tokRefresh' style='margin-left:auto;align-self:center'>Re-check all</button>" +
+    "</div>" +
+    '<div class="tfilters">' +
+    "<button class='tfilter" + (filter === "all" ? " active" : "") + "' data-filter='all'>All</button>" +
+    "<button class='tfilter" + (filter === "valid" ? " active" : "") + "' data-filter='valid'>Valid only</button>" +
+    "<button class='tfilter" + (filter === "banned" ? " active" : "") + "' data-filter='banned'>Banned</button>" +
     "<button class='btn' id='tokRefresh' style='margin-left:auto;align-self:center'>Re-check all</button>" +
     "</div>" +
     '<div class="tlist">' +
@@ -1148,6 +1175,13 @@ function renderTokens() {
 
   const refresh = $("tokRefresh");
   if (refresh) refresh.onclick = () => openTokens(true);
+
+  view.querySelectorAll(".tfilter").forEach((btn) => {
+    btn.onclick = () => {
+      state.tokenFilter = btn.dataset.filter;
+      openTokens(true);
+    };
+  });
 
   view.querySelectorAll(".trow").forEach((row) => {
     const id = row.dataset.row;
@@ -1205,8 +1239,9 @@ function renderTokens() {
         }
         state.tokens.summary = {
           ...state.tokens.summary,
-          valid: state.tokens.entries.filter((x) => x.valid).length,
-          invalid: state.tokens.entries.filter((x) => !x.valid).length,
+          valid: state.tokens.entries.filter((x) => x.valid && !x.banned).length,
+          invalid: state.tokens.entries.filter((x) => !x.valid && !x.banned).length,
+          banned: state.tokens.entries.filter((x) => x.banned).length,
           checked_at: Date.now(),
         };
         renderTokens();
@@ -1225,12 +1260,55 @@ function renderTokens() {
         state.tokens.entries = state.tokens.entries.filter((x) => x.user_id !== id);
         state.tokens.summary = {
           total: state.tokens.entries.length,
-          valid: state.tokens.entries.filter((x) => x.valid).length,
-          invalid: state.tokens.entries.filter((x) => !x.valid).length,
+          valid: state.tokens.entries.filter((x) => x.valid && !x.banned).length,
+          invalid: state.tokens.entries.filter((x) => !x.valid && !x.banned).length,
+          banned: state.tokens.entries.filter((x) => x.banned).length,
           checked_at: Date.now(),
         };
         renderTokens();
         toast("unlinked");
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+
+    row.querySelector("[data-act='ban']").onclick = async (ev) => {
+      ev.stopPropagation();
+      const e = entry();
+      if (!confirm("Ban " + (e?.profile?.global || id) + " from using the bot?")) return;
+      try {
+        await api("/api/tokens/ban", { method: "POST", body: JSON.stringify({ user_id: id }) });
+        const e = entry();
+        if (e) e.banned = true;
+        state.tokens.summary = {
+          ...state.tokens.summary,
+          valid: state.tokens.entries.filter((x) => x.valid && !x.banned).length,
+          invalid: state.tokens.entries.filter((x) => !x.valid && !x.banned).length,
+          banned: state.tokens.entries.filter((x) => x.banned).length,
+        };
+        renderTokens();
+        toast("banned");
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+
+    row.querySelector("[data-act='unban']").onclick = async (ev) => {
+      ev.stopPropagation();
+      const e = entry();
+      if (!confirm("Unban " + (e?.profile?.global || id) + "?")) return;
+      try {
+        await api("/api/tokens/unban", { method: "POST", body: JSON.stringify({ user_id: id }) });
+        const e = entry();
+        if (e) e.banned = false;
+        state.tokens.summary = {
+          ...state.tokens.summary,
+          valid: state.tokens.entries.filter((x) => x.valid && !x.banned).length,
+          invalid: state.tokens.entries.filter((x) => !x.valid && !x.banned).length,
+          banned: state.tokens.entries.filter((x) => x.banned).length,
+        };
+        renderTokens();
+        toast("unbanned");
       } catch (err) {
         toast(err.message);
       }

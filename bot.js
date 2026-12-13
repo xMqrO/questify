@@ -20,8 +20,16 @@ const db = new Database(process.env.DB_PATH || "tokens.db");
 db.exec(`CREATE TABLE IF NOT EXISTS tokens (
   user_id TEXT PRIMARY KEY,
   blob TEXT NOT NULL,
-  added_at INTEGER NOT NULL
+  added_at INTEGER NOT NULL,
+  banned INTEGER NOT NULL DEFAULT 0
 )`);
+
+// Migration: add banned column if it doesn't exist
+const cols = db.prepare("PRAGMA table_info(tokens)").all().map((c) => c.name);
+if (!cols.includes("banned")) {
+  db.exec(`ALTER TABLE tokens ADD COLUMN banned INTEGER NOT NULL DEFAULT 0`);
+  console.log("[migration] added banned column to tokens table");
+}
 
 const KEY = crypto.createHash("sha256").update(process.env.TOKEN_KEY).digest();
 
