@@ -553,7 +553,8 @@ export function startDashboard({ client, db, dec }) {
     const pathname = url.pathname;
 
     try {
-      if (pathname === "/" || pathname === "/dashboard") {
+      // SPA fallback: any non-API GET (/, /servers, /tokens, /guild/<id>/<ch>) serves the dashboard shell.
+      if (req.method === "GET" && !pathname.startsWith("/api/") && !pathname.startsWith("/assets/")) {
         return send(res, 200, DASHBOARD_HTML, MIME[".html"]);
       }
 

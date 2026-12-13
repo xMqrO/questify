@@ -1,6 +1,6 @@
 // Auto-generated from public/dashboard.html - DO NOT EDIT DIRECTLY
 export const DASHBOARD_HTML = `<!doctype html>
-<!-- build: 20261213232101 -->
+<!-- build: 20261213232352 -->
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -1070,7 +1070,7 @@ async function openTokens(force = false, opts = {}) {
   state.guild = null;
   state.channelId = null;
   state.messages = [];
-  if (!opts.fromRoute) setRoute("#/tokens");
+  if (!opts.fromRoute) setRoute("/tokens");
   stripView();
   \$("tokensBtn").classList.add("on");
   \$("guildName").textContent = "Linked tokens";
@@ -1605,7 +1605,7 @@ async function openGuild(id, opts = {}) {
       \$("chanName").textContent = g.name;
       \$("chanTopic").textContent = "no text channels";
     }
-    setRoute("#/guild/" + g.id + "/" + (first ? first.id : ""), Boolean(opts.fromRoute));
+    setRoute("/guild/" + g.id + "/" + (first ? first.id : ""), Boolean(opts.fromRoute));
     loadMembers(g.id);
   } catch (e) {
     toast(e.message);
@@ -1870,7 +1870,7 @@ async function openChannel(id, opts = {}) {
   state.view = "channel";
   if (!opts.silent && !opts.fromRoute) {
     const gid = state.guildId || state.guild?.id;
-    if (gid) setRoute("#/guild/" + gid + "/" + id);
+    if (gid) setRoute("/guild/" + gid + "/" + id);
   }
   clearReply();
   for (const p of state.pending) URL.revokeObjectURL(p.preview);
@@ -2194,17 +2194,16 @@ function renderMe() {
 
 // ---------------- url routing ----------------
 function parseRoute() {
-  const raw = (location.hash || "").replace(/^#\\/?/, "");
-  const seg = raw.split("/").filter(Boolean);
+  const seg = location.pathname.split("/").filter(Boolean);
   if (seg[0] === "tokens") return { name: "tokens" };
   if (seg[0] === "guild" && seg[1]) return { name: "channel", guildId: seg[1], channelId: seg[2] || null };
   return { name: "home" };
 }
 
-function setRoute(hash, replace) {
-  if (location.hash === hash) return;
-  if (replace) history.replaceState(null, "", hash);
-  else history.pushState(null, "", hash);
+function setRoute(path, replace) {
+  if (location.pathname === path) return;
+  if (replace) history.replaceState(null, "", path);
+  else history.pushState(null, "", path);
 }
 
 let applyingRoute = false;
@@ -2253,7 +2252,7 @@ const urlTok = new URLSearchParams(location.search).get("token");
 if (urlTok) {
   state.token = urlTok;
   localStorage.setItem("questify.dash", urlTok);
-  history.replaceState(null, "", location.pathname + (location.hash || ""));
+  history.replaceState(null, "", location.pathname);
 }
 
 \$("guildHead").onclick = () => {
@@ -2273,7 +2272,7 @@ function openHome(opts = {}) {
   state.channelId = null;
   state.guild = null;
   state.messages = [];
-  if (!opts.fromRoute) setRoute("#/servers");
+  if (!opts.fromRoute) setRoute("/servers");
   \$("tokensView").style.display = "none";
   \$("guildName").textContent = "Servers";
   \$("topHash").style.display = "none";
