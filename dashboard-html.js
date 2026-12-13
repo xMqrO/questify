@@ -1,6 +1,6 @@
 // Auto-generated from public/dashboard.html - DO NOT EDIT DIRECTLY
 export const DASHBOARD_HTML = `<!doctype html>
-<!-- build: 20261213232352 -->
+<!-- build: 20261213232507 -->
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -2214,7 +2214,10 @@ async function applyRoute() {
     const r = parseRoute();
     if (r.name === "tokens") await openTokens(false, { fromRoute: true });
     else if (r.name === "channel") await openGuild(r.guildId, { fromRoute: true, channelId: r.channelId });
-    else openHome({ fromRoute: true });
+    else {
+      openHome({ fromRoute: true });
+      if (location.pathname === "/" || location.pathname === "/dashboard") setRoute("/servers", true);
+    }
   } catch (e) {
     toast(e.message);
   } finally {
