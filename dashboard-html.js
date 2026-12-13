@@ -1,6 +1,6 @@
 // Auto-generated from public/dashboard.html - DO NOT EDIT DIRECTLY
 export const DASHBOARD_HTML = `<!doctype html>
-<!-- build: 20261213224533 -->
+<!-- build: 20261213224856 -->
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -1171,7 +1171,7 @@ function renderTokens() {
     "<button class='tfilter" + (filter === "banned" ? " active" : "") + "' data-filter='banned'>Banned</button>" +
     "</div>" +
     '<div class="tlist">' +
-    (d.entries.length ? d.entries.map(tokenRowHtml).join("") : "<div class='tempty'>no linked tokens yet</div>") +
+    (d.entries.length ? d.entries.map(tokenRowHtml).join("") : "<div class='tempty'>" + (filter === "banned" ? "no banned accounts" : filter === "valid" ? "no valid accounts" : "no linked tokens yet") + "</div>") +
     "</div></div>";
 
   const refresh = \$("tokRefresh");
