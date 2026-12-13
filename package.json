@@ -1,17 +1,18 @@
 {
-    "name":  "quest-bot",
-    "type":  "module",
-    "engines":  {
-                    "node":  "\u003e=22.12.0"
-                },
-    "scripts":  {
-                    "start":  "node bot.js",
-                    "test":  "node --test",
-                    "check":  "node --check bot.js \u0026\u0026 node --check quest-feed.js \u0026\u0026 node --check quest-monitor.js \u0026\u0026 node --check quest-notifications.js \u0026\u0026 node --check quest-core.js \u0026\u0026 node --check quest-captcha.js"
-                },
-    "dependencies":  {
-                         "better-sqlite3":  "^12.11.1",
-                         "discord.js":  "^14.28.1",
-                         "dotenv":  "^16.4.5"
-                     }
+  "name": "quest-bot",
+  "version": "1.0.5",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "node bot.js",
+    "test": "node --test",
+    "check": "node --check bot.js && node --check quest-feed.js && node --check quest-monitor.js && node --check quest-notifications.js && node --check quest-core.js && node --check quest-captcha.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "discord.js": "^14.28.1",
+    "dotenv": "^16.4.5"
+  }
 }
