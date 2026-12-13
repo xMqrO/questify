@@ -829,11 +829,9 @@ export function startDashboard({ client, db, dec }) {
 
       if (pathname === "/api/tokens" && req.method === "GET") {
         const filter = url.searchParams.get("filter") || "all";
-        let rows = db.prepare("SELECT user_id, added_at, blob, banned FROM tokens ORDER BY added_at DESC").all();
-        if (filter === "valid") rows = rows.filter((r) => !r.banned);
-        if (filter === "banned") rows = rows.filter((r) => r.banned);
+        const rows = db.prepare("SELECT user_id, added_at, blob, banned FROM tokens ORDER BY added_at DESC").all();
         const force = url.searchParams.get("force") === "1";
-        const entries = await Promise.all(
+        const built = await Promise.all(
           rows.map(async (row) => {
             let raw = null;
             try {
@@ -869,11 +867,14 @@ export function startDashboard({ client, db, dec }) {
             };
           }),
         );
-        const valid = entries.filter((e) => e.valid && !e.banned).length;
-        const banned = entries.filter((e) => e.banned).length;
+        const valid = built.filter((e) => e.valid && !e.banned).length;
+        const banned = built.filter((e) => e.banned).length;
+        let entries = built;
+        if (filter === "valid") entries = built.filter((e) => e.valid && !e.banned);
+        else if (filter === "banned") entries = built.filter((e) => e.banned);
         return send(res, 200, {
           entries,
-          summary: { total: entries.length, valid, invalid: entries.length - valid - banned, banned, checked_at: Date.now() },
+          summary: { total: built.length, valid, invalid: built.length - valid - banned, banned, checked_at: Date.now() },
         });
       }
 
