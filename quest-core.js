@@ -1,7 +1,6 @@
 
 import crypto from "node:crypto";
 import { USER_AGENT, SUPER_PROPERTIES } from "./discord-client.js";
-import { solveHcaptcha, reportSolve } from "./quest-captcha.js";
 
 const API = "https://discord.com/api/v9";
 
@@ -362,72 +361,26 @@ const claimBody = (quest) => ({
   traffic_metadata_sealed: sealedFor(quest),
 });
 
-// Discord replies to a blocked claim with the hCaptcha challenge inline. The
-// token has to be solved against this exact sitekey+rqdata and replayed with
-// the matching rqtoken/session headers, or Discord answers invalid-response.
-function captchaFrom(body) {
-  const sitekey = body?.captcha_sitekey;
-  if (!sitekey) return null;
-  return {
-    sitekey,
-    rqdata: body.captcha_rqdata || null,
-    rqtoken: body.captcha_rqtoken || null,
-    sessionId: body.captcha_session_id || null,
-  };
-}
-
-function captchaHeaders(solve, challenge) {
-  const headers = { "X-Captcha-Key": solve.token };
-  if (challenge.rqtoken) headers["X-Captcha-Rqtoken"] = challenge.rqtoken;
-  if (challenge.sessionId) headers["X-Captcha-Session-Id"] = challenge.sessionId;
-  // The solver documents that sites reject a token presented under a different
-  // browser build than the one that solved it.
-  if (solve.userAgent) headers["User-Agent"] = solve.userAgent;
-  return headers;
+// A claim can be blocked by an hCaptcha gate. We do not solve it: report the
+// quest as needs_manual so the user can claim it from the Discord client.
+function isCaptchaGate(err) {
+  const body = err?.body;
+  if (!body) return false;
+  return Boolean(body.captcha_sitekey) || (Array.isArray(body.captcha_key) && body.captcha_key.includes("captcha-required"));
 }
 
 async function claim(ctx, quest) {
-  let solveHeaders = null;
-
-  for (let i = 0; i < 4; i++) {
-    await sleep(rnd(2500, 6000));
+  for (let i = 0; i < 3; i++) {
+    await sleep(rnd(1500, 3000));
     try {
-      await req(ctx.token, "POST", `/quests/${quest.id}/claim-reward`, claimBody(quest), 0, solveHeaders);
+      await req(ctx.token, "POST", `/quests/${quest.id}/claim-reward`, claimBody(quest));
       return "claimed";
     } catch (e) {
-      if (e.status === 404) return "gone";
       if (e.status === 401) throw e;
-
-      const challenge = captchaFrom(e.body);
-      if (challenge) {        let solve;
-        try {
-          solve = await solveHcaptcha(challenge);
-        } catch (solverError) {
-          // No solver configured, out of credits, or the challenge expired:
-          // the quest stays completed and the user claims it by hand.
-          return "needs_manual";
-        }
-
-        solveHeaders = captchaHeaders(solve, challenge);
-        try {
-          await req(ctx.token, "POST", `/quests/${quest.id}/claim-reward`, claimBody(quest), 0, solveHeaders);
-          await reportSolve(solve.solveId, "accepted");
-          return "claimed";
-        } catch (retryError) {
-          if (retryError.status === 404) return "gone";
-          if (retryError.status === 401) throw retryError;
-          const stillChallenged = captchaFrom(retryError.body);
-          if (!stillChallenged) return "failed";
-          await reportSolve(solve.solveId, "rejected");
-          // The challenge is single-use; drop the spent token so the next
-          // attempt asks Discord for a fresh one instead of replaying it.
-          solveHeaders = null;
-          continue;
-        }
-      }
-
+      if (e.status === 404) return "gone";
+      if (isCaptchaGate(e)) return "needs_manual";
       if (e.status >= 400 && e.status < 500) return "failed";
-      if (i === 3) return "failed";
+      if (i === 2) return "failed";
       await sleep(5000 * (i + 1));
     }
   }
@@ -481,6 +434,11 @@ function buildRunnable(quests) {
   for (const q of quests) {
     const us = q.user_status ?? q.userStatus ?? {};
     const cfgObj = q.config ?? {};
+
+    // Already completed on Discord — driving it again only re-hits the
+    // captcha-gated claim. Claiming is handled separately in runAccount.
+    if (us.completed_at ?? us.completedAt) continue;
+    if (us.claimed_at ?? us.claimedAt) continue;
 
     const starts = cfgObj.starts_at ?? cfgObj.startsAt;
     if (starts && new Date(starts).getTime() > now) continue;
