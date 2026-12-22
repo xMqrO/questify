@@ -877,6 +877,8 @@ export function startDashboard({ client, db, dec }) {
               user_id: row.user_id,
               added_at: row.added_at,
               banned: Boolean(row.banned),
+              ua_bound: Boolean(ua),
+              ua_browser: ua ? (ua.match(/(Edge|Edg|Chrome|Firefox|Safari|OPR|Opera)\/[\d.]+/)?.[1] || "other") : null,
               valid: check.valid,
               status: check.status,
               error: check.error || null,
