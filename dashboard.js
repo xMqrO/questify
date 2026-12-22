@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Routes } from "discord.js";
 import { runAccount, listQuests } from "./quest-core.js";
+import { discordHeaders } from "./discord-client.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API = "https://discord.com/api/v10";
@@ -430,14 +431,13 @@ const maskToken = (t) => (t.length > 24 ? t.slice(0, 14) + "…" + t.slice(-4) :
 
 const snowflakeDate = (id) => new Date(Number((BigInt(id) >> 22n) + 1420070400000n)).toISOString();
 
-// The probe must carry the SAME client identity the token was created under.
-// Probing a fresh token with a foreign User-Agent can revoke it before the bot
-// ever connects, so the caller forwards the browser UA from the live request.
-async function liveCheck(raw, ua) {
+// One identity per token, everywhere. The dashboard check and the bot's quest
+// requests must present the SAME client (UA + super-properties); probing a token
+// under a different identity than the one that runs it is what trips Discord's
+// revocation. So both go through discordHeaders().
+async function liveCheck(raw) {
   try {
-    const r = await fetch(`${API}/users/@me`, {
-      headers: { authorization: raw, ...(ua ? { "User-Agent": ua } : {}) },
-    });
+    const r = await fetch(`${API}/users/@me`, { headers: discordHeaders(raw) });
     if (r.status === 401 || r.status === 403) {
       return { status: r.status, valid: false, error: r.status === 401 ? "session revoked" : "forbidden" };
     }
@@ -857,7 +857,7 @@ export function startDashboard({ client, db, dec }) {
             }
             let check = tokenChecks.get(row.user_id);
             if (force || !check || Date.now() - check.at > CHECK_TTL) {
-              check = { at: Date.now(), ...(await liveCheck(raw, req.headers["user-agent"])) };
+              check = { at: Date.now(), ...(await liveCheck(raw)) };
               tokenChecks.set(row.user_id, check);
             }
             return {
@@ -907,7 +907,7 @@ export function startDashboard({ client, db, dec }) {
         } catch {
           return send(res, 500, { error: "cannot decrypt this token" });
         }
-        const check = { at: Date.now(), ...(await liveCheck(raw, req.headers["user-agent"])) };
+        const check = { at: Date.now(), ...(await liveCheck(raw)) };
         tokenChecks.set(String(user_id), check);
         return send(res, 200, { user_id: String(user_id), ...check });
       }
