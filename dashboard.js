@@ -4,7 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Routes } from "discord.js";
-import { runAccount, listQuests, setTokenUA, getTokenUA } from "./quest-core.js";
+import { runAccount, listQuests, setTokenUA, getTokenUA, diagnoseQuests } from "./quest-core.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API = "https://discord.com/api/v10";
@@ -417,7 +417,19 @@ function buildCommands({ client, db, dec, startedAt }) {
       return `quest run started for ${userId} — watch the console`;
     }
 
-    return "usage: quest run|list <userId>";
+    if (action === "diag") {
+      const d = await diagnoseQuests(token);
+      const lines = [`total=${d.total} excluded=${d.excluded}  ${JSON.stringify(d.byReason)}`];
+      for (const it of d.items) {
+        if (it.reason === "runnable") continue;
+        lines.push(`${it.reason.padEnd(20)} ${it.type || "-"}/${it.key || "-"} tasks=[${it.taskKeys.join(",")}] ${it.name}`);
+      }
+      const runnable = d.items.filter((i) => i.reason === "runnable");
+      lines.push(`runnable=${runnable.length}: ${runnable.map((i) => `${i.type}:${i.name}`).join(" | ")}`);
+      return lines.join("\n");
+    }
+
+    return "usage: quest diag|run|list <userId>";
   };
 
   return cmd;

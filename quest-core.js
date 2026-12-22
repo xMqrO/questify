@@ -459,7 +459,6 @@ function buildRunnable(quests) {
 
     const t = detectType(taskConfigOf(cfgObj), cfgObj.application?.id);
     if (!t) continue;
-
     runnable.push({
       quest: q,
       task: {
@@ -513,6 +512,46 @@ export async function listQuests(token) {
   });
 
   return { items, excludedCount: excluded.length };
+}
+
+// Full diagnosis: every quest with its task keys and exactly why it is or is
+// not runnable. Uses the caller's bound identity (call setTokenUA first).
+export async function diagnoseQuests(token) {
+  const raw = await req(token, "GET", "/quests/@me");
+  const quests = Array.isArray(raw) ? raw : raw?.quests ?? [];
+  const excluded = Array.isArray(raw) ? [] : raw?.excluded_quests ?? [];
+  const now = Date.now();
+  const items = quests.map((q) => {
+    const cfg = q.config ?? {};
+    const us = q.user_status ?? q.userStatus ?? {};
+    const tc = taskConfigOf(cfg);
+    const taskKeys = tc?.tasks && typeof tc.tasks === "object" ? Object.keys(tc.tasks) : [];
+    const t = detectType(tc, cfg.application?.id);
+    const starts = cfg.starts_at ?? cfg.startsAt ?? null;
+    const expires = cfg.expires_at ?? cfg.expiresAt ?? null;
+    const completed = Boolean(us.completed_at ?? us.completedAt);
+    const claimed = Boolean(us.claimed_at ?? us.claimedAt);
+    let reason;
+    if (completed && claimed) reason = "claimed";
+    else if (completed && !claimed) reason = "completed_unclaimed";
+    else if (expires && new Date(expires).getTime() < now) reason = "expired";
+    else if (starts && new Date(starts).getTime() > now) reason = "upcoming";
+    else if (!taskKeys.length) reason = "no_tasks";
+    else if (!t) reason = "no_type";
+    else reason = "runnable";
+    return {
+      name: cfg.messages?.quest_name ?? q.id,
+      taskKeys,
+      type: t?.type ?? null,
+      key: t?.keyName ?? null,
+      consoleOnly: t?.consoleOnly ?? false,
+      reason,
+      expires,
+    };
+  });
+  const byReason = {};
+  for (const it of items) byReason[it.reason] = (byReason[it.reason] || 0) + 1;
+  return { total: items.length, excluded: excluded.length, byReason, items };
 }
 
 export async function runAccount({ token, log, onlyIds }) {
