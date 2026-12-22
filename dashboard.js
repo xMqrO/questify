@@ -426,6 +426,8 @@ function buildCommands({ client, db, dec, startedAt }) {
       }
       const runnable = d.items.filter((i) => i.reason === "runnable");
       lines.push(`runnable=${runnable.length}: ${runnable.map((i) => `${i.type}:${i.name}`).join(" | ")}`);
+      lines.push(`--- excluded by Discord (${d.excludedItems.length}) ---`);
+      for (const it of d.excludedItems) lines.push(`excluded  tasks=[${it.taskKeys.join(",")}] ${it.name}`);
       return lines.join("\n");
     }
 

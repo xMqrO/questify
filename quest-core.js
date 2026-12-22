@@ -551,7 +551,21 @@ export async function diagnoseQuests(token) {
   });
   const byReason = {};
   for (const it of items) byReason[it.reason] = (byReason[it.reason] || 0) + 1;
-  return { total: items.length, excluded: excluded.length, byReason, items };
+
+  // Discord also returns quests it excluded for this account. They carry no
+  // user_status, so they can't be run as-is, but list them so nothing is hidden.
+  const excludedItems = excluded.map((q) => {
+    const cfg = q?.config ?? {};
+    const tc = taskConfigOf(cfg);
+    const taskKeys = tc?.tasks && typeof tc.tasks === "object" ? Object.keys(tc.tasks) : [];
+    return {
+      name: cfg.messages?.quest_name ?? q?.id ?? "?",
+      taskKeys,
+      expires: cfg.expires_at ?? cfg.expiresAt ?? null,
+    };
+  });
+
+  return { total: items.length, excluded: excluded.length, byReason, items, excludedItems };
 }
 
 export async function runAccount({ token, log, onlyIds }) {
