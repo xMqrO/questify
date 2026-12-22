@@ -7,20 +7,6 @@ const API = "https://discord.com/api/v9";
 const UA = USER_AGENT;
 const SUPER = SUPER_PROPERTIES;
 
-// Discord binds a token to the client that created it. Probing or driving a
-// browser-created token from the desktop identity revokes it, so every token
-// carries its own User-Agent, captured from the browser the user extracted it
-// in. Requests fall back to the desktop UA only when none was captured.
-const tokenUA = new Map();
-export function setTokenUA(token, ua) {
-  if (ua) tokenUA.set(token, ua);
-  else tokenUA.delete(token);
-  return ua || null;
-}
-export function getTokenUA(token) {
-  return tokenUA.get(token) || UA;
-}
-
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
 const fatal = (m) => Object.assign(new Error(m), { fatal: true });
@@ -89,29 +75,18 @@ class HttpError extends Error {
 async function req(token, method, path, body, attempt = 0) {
   await throttle(token);
 
-  // If this token was bound to a browser UA, present EXACTLY that browser's
-  // identity: Authorization + User-Agent + standard request headers only.
-  // Bolting X-Super-Properties / desktop client headers onto a browser UA is
-  // itself a "client identity mismatch" and gets the token revoked. The
-  // dashboard probe survived precisely because it sent nothing but those two.
-  const boundUA = tokenUA.get(token);
-  const headers = {
-    Authorization: token,
-    "User-Agent": boundUA || UA,
-    Accept: "*/*",
-    "Accept-Language": "en-US,en;q=0.9",
-    ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-  };
-  if (!boundUA) {
-    headers["X-Super-Properties"] = SUPER;
-    headers["X-Discord-Locale"] = "en-US";
-    headers["X-Discord-Timezone"] = "Europe/London";
-    headers["Content-Type"] = "application/json";
-  }
-
   const res = await fetch(API + path, {
     method,
-    headers,
+    headers: {
+      Authorization: token,
+      "User-Agent": UA,
+      "X-Super-Properties": SUPER,
+      "X-Discord-Locale": "en-US",
+      "X-Discord-Timezone": "Europe/London",
+      "Content-Type": "application/json",
+      Accept: "*/*",
+      "Accept-Language": "en-US,en;q=0.9",
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
@@ -459,6 +434,7 @@ function buildRunnable(quests) {
 
     const t = detectType(taskConfigOf(cfgObj), cfgObj.application?.id);
     if (!t) continue;
+
     runnable.push({
       quest: q,
       task: {
@@ -512,60 +488,6 @@ export async function listQuests(token) {
   });
 
   return { items, excludedCount: excluded.length };
-}
-
-// Full diagnosis: every quest with its task keys and exactly why it is or is
-// not runnable. Uses the caller's bound identity (call setTokenUA first).
-export async function diagnoseQuests(token) {
-  const raw = await req(token, "GET", "/quests/@me");
-  const quests = Array.isArray(raw) ? raw : raw?.quests ?? [];
-  const excluded = Array.isArray(raw) ? [] : raw?.excluded_quests ?? [];
-  const now = Date.now();
-  const items = quests.map((q) => {
-    const cfg = q.config ?? {};
-    const us = q.user_status ?? q.userStatus ?? {};
-    const tc = taskConfigOf(cfg);
-    const taskKeys = tc?.tasks && typeof tc.tasks === "object" ? Object.keys(tc.tasks) : [];
-    const t = detectType(tc, cfg.application?.id);
-    const starts = cfg.starts_at ?? cfg.startsAt ?? null;
-    const expires = cfg.expires_at ?? cfg.expiresAt ?? null;
-    const completed = Boolean(us.completed_at ?? us.completedAt);
-    const claimed = Boolean(us.claimed_at ?? us.claimedAt);
-    let reason;
-    if (completed && claimed) reason = "claimed";
-    else if (completed && !claimed) reason = "completed_unclaimed";
-    else if (expires && new Date(expires).getTime() < now) reason = "expired";
-    else if (starts && new Date(starts).getTime() > now) reason = "upcoming";
-    else if (!taskKeys.length) reason = "no_tasks";
-    else if (!t) reason = "no_type";
-    else reason = "runnable";
-    return {
-      name: cfg.messages?.quest_name ?? q.id,
-      taskKeys,
-      type: t?.type ?? null,
-      key: t?.keyName ?? null,
-      consoleOnly: t?.consoleOnly ?? false,
-      reason,
-      expires,
-    };
-  });
-  const byReason = {};
-  for (const it of items) byReason[it.reason] = (byReason[it.reason] || 0) + 1;
-
-  // Discord also returns quests it excluded for this account. They carry no
-  // user_status, so they can't be run as-is, but list them so nothing is hidden.
-  const excludedItems = excluded.map((q) => {
-    const cfg = q?.config ?? {};
-    const tc = taskConfigOf(cfg);
-    const taskKeys = tc?.tasks && typeof tc.tasks === "object" ? Object.keys(tc.tasks) : [];
-    return {
-      name: cfg.messages?.quest_name ?? q?.id ?? "?",
-      taskKeys,
-      expires: cfg.expires_at ?? cfg.expiresAt ?? null,
-    };
-  });
-
-  return { total: items.length, excluded: excluded.length, byReason, items, excludedItems };
 }
 
 export async function runAccount({ token, log, onlyIds }) {
@@ -648,8 +570,7 @@ export async function runAccount({ token, log, onlyIds }) {
     } catch (e) {
       results.push({ id: quest.id, name: task.name, status: "failed", error: e.message });
       log(`failed - ${task.name}: ${e.message}`);
-      // A 401 from one quest's task does not mean the token is dead (some game
-      // quests reject headless heartbeats). Keep going; the rest may succeed.
+      if (e.status === 401) aborted = true;
     }
   };
 
