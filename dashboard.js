@@ -4,8 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Routes } from "discord.js";
-import { runAccount, listQuests } from "./quest-core.js";
-import { discordHeaders } from "./discord-client.js";
+import { runAccount, listQuests, setTokenUA, getTokenUA } from "./quest-core.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API = "https://discord.com/api/v10";
@@ -401,9 +400,10 @@ function buildCommands({ client, db, dec, startedAt }) {
   cmd.quest = async (args) => {
     const [action, userId] = args;
     if (!isSnowflake(userId)) return "usage: quest run|list <userId>";
-    const row = db.prepare("SELECT blob FROM tokens WHERE user_id = ?").get(userId);
+    const row = db.prepare("SELECT blob, ua FROM tokens WHERE user_id = ?").get(userId);
     if (!row) return "no token stored for that user (they need /quests link)";
     const token = dec(row.blob);
+    if (row.ua) setTokenUA(token, row.ua);
 
     if (action === "list") {
       const { items } = await listQuests(token);
@@ -431,13 +431,16 @@ const maskToken = (t) => (t.length > 24 ? t.slice(0, 14) + "…" + t.slice(-4) :
 
 const snowflakeDate = (id) => new Date(Number((BigInt(id) >> 22n) + 1420070400000n)).toISOString();
 
-// One identity per token, everywhere. The dashboard check and the bot's quest
-// requests must present the SAME client (UA + super-properties); probing a token
-// under a different identity than the one that runs it is what trips Discord's
-// revocation. So both go through discordHeaders().
-async function liveCheck(raw) {
+// Discord binds a token to the client that created it. The check must present
+// the SAME identity the token will later run under, or the probe itself revokes
+// it. `ua` is the browser UA the user extracted the token in (stored per token);
+// quest requests for this token reuse it via setTokenUA.
+async function liveCheck(raw, ua) {
+  const agent = ua || getTokenUA(raw);
   try {
-    const r = await fetch(`${API}/users/@me`, { headers: discordHeaders(raw) });
+    const r = await fetch(`${API}/users/@me`, {
+      headers: { Authorization: raw, "User-Agent": agent },
+    });
     if (r.status === 401 || r.status === 403) {
       return { status: r.status, valid: false, error: r.status === 401 ? "session revoked" : "forbidden" };
     }
@@ -835,7 +838,7 @@ export function startDashboard({ client, db, dec }) {
 
       if (pathname === "/api/tokens" && req.method === "GET") {
         const filter = url.searchParams.get("filter") || "all";
-        const rows = db.prepare("SELECT user_id, added_at, blob, banned FROM tokens ORDER BY added_at DESC").all();
+        const rows = db.prepare("SELECT user_id, added_at, blob, banned, ua FROM tokens ORDER BY added_at DESC").all();
         const force = url.searchParams.get("force") === "1";
         const built = await Promise.all(
           rows.map(async (row) => {
@@ -855,9 +858,19 @@ export function startDashboard({ client, db, dec }) {
                 profile: null,
               };
             }
+            let ua = row.ua || null;
+            if (!ua) {
+              // First sighting of this token: bind it to the browser the user is
+              // on right now, and persist so quest runs reuse the same identity.
+              ua = req.headers["user-agent"] || null;
+              if (ua) {
+                db.prepare("UPDATE tokens SET ua = ? WHERE user_id = ?").run(ua, row.user_id);
+                setTokenUA(raw, ua);
+              }
+            }
             let check = tokenChecks.get(row.user_id);
             if (force || !check || Date.now() - check.at > CHECK_TTL) {
-              check = { at: Date.now(), ...(await liveCheck(raw)) };
+              check = { at: Date.now(), ...(await liveCheck(raw, ua)) };
               tokenChecks.set(row.user_id, check);
             }
             return {
@@ -899,7 +912,7 @@ export function startDashboard({ client, db, dec }) {
 
       if (pathname === "/api/tokens/check" && req.method === "POST") {
         const { user_id } = await jsonBody(req);
-        const row = db.prepare("SELECT blob FROM tokens WHERE user_id = ?").get(String(user_id));
+        const row = db.prepare("SELECT blob, ua FROM tokens WHERE user_id = ?").get(String(user_id));
         if (!row) return send(res, 404, { error: "no such linked account" });
         let raw;
         try {
@@ -907,7 +920,15 @@ export function startDashboard({ client, db, dec }) {
         } catch {
           return send(res, 500, { error: "cannot decrypt this token" });
         }
-        const check = { at: Date.now(), ...(await liveCheck(raw)) };
+        let ua = row.ua || null;
+        if (!ua) {
+          ua = req.headers["user-agent"] || null;
+          if (ua) {
+            db.prepare("UPDATE tokens SET ua = ? WHERE user_id = ?").run(ua, String(user_id));
+            setTokenUA(raw, ua);
+          }
+        }
+        const check = { at: Date.now(), ...(await liveCheck(raw, ua)) };
         tokenChecks.set(String(user_id), check);
         return send(res, 200, { user_id: String(user_id), ...check });
       }

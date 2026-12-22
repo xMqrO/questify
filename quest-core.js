@@ -7,6 +7,20 @@ const API = "https://discord.com/api/v9";
 const UA = USER_AGENT;
 const SUPER = SUPER_PROPERTIES;
 
+// Discord binds a token to the client that created it. Probing or driving a
+// browser-created token from the desktop identity revokes it, so every token
+// carries its own User-Agent, captured from the browser the user extracted it
+// in. Requests fall back to the desktop UA only when none was captured.
+const tokenUA = new Map();
+export function setTokenUA(token, ua) {
+  if (ua) tokenUA.set(token, ua);
+  else tokenUA.delete(token);
+  return ua || null;
+}
+export function getTokenUA(token) {
+  return tokenUA.get(token) || UA;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
 const fatal = (m) => Object.assign(new Error(m), { fatal: true });
@@ -79,7 +93,7 @@ async function req(token, method, path, body, attempt = 0) {
     method,
     headers: {
       Authorization: token,
-      "User-Agent": UA,
+      "User-Agent": tokenUA.get(token) || UA,
       "X-Super-Properties": SUPER,
       "X-Discord-Locale": "en-US",
       "X-Discord-Timezone": "Europe/London",

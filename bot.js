@@ -9,8 +9,7 @@ import {
   ContainerBuilder, TextDisplayBuilder, SectionBuilder, SeparatorBuilder,
   ThumbnailBuilder, MessageFlags, SeparatorSpacingSize,
 } from "discord.js";
-import { runAccount, listQuests, claimCompleted } from "./quest-core.js";
-import { discordHeaders } from "./discord-client.js";
+import { runAccount, listQuests, claimCompleted, setTokenUA, getTokenUA } from "./quest-core.js";
 import { runGameTime, runPlayedGames, runHypesquad } from "./badge-core.js";
 import { addQuestNotificationCommands, createQuestNotifications } from "./quest-notifications.js";
 import { captureLogs, startDashboard } from "./dashboard.js";
@@ -30,6 +29,11 @@ const cols = db.prepare("PRAGMA table_info(tokens)").all().map((c) => c.name);
 if (!cols.includes("banned")) {
   db.exec(`ALTER TABLE tokens ADD COLUMN banned INTEGER NOT NULL DEFAULT 0`);
   console.log("[migration] added banned column to tokens table");
+}
+// Per-token client identity (User-Agent the token was extracted under).
+if (!cols.includes("ua")) {
+  db.exec(`ALTER TABLE tokens ADD COLUMN ua TEXT`);
+  console.log("[migration] added ua column to tokens table");
 }
 
 const KEY = crypto.createHash("sha256").update(process.env.TOKEN_KEY).digest();
@@ -59,6 +63,25 @@ const MAX_CONCURRENT = 4;
 
 
 const sessions = new Map();
+
+// Bind a token's outbound requests to the User-Agent it was captured under, so
+// quest runs present the same client identity that linked/validated it.
+const applyStoredUA = (userId, token) => {
+  const row = db.prepare("SELECT ua FROM tokens WHERE user_id = ?").get(String(userId));
+  if (row?.ua) setTokenUA(token, row.ua);
+};
+
+// The first segment of a Discord token base64-decodes to the account id, so we
+// can validate the shape and name the account WITHOUT probing /users/@me (a
+// probe from a foreign identity can revoke a fresh token before it is used).
+const tokenUserId = (t) => {
+  try {
+    const id = Buffer.from(String(t).split(".")[0], "base64url").toString("utf8");
+    return /^\d{15,25}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+};
 
 const STATUS_ICON = { active: "🟢", expired: "⚪", completed: "✅", upcoming: "🟡" };
 
@@ -214,6 +237,7 @@ function pump(client) {
       };
 
       try {
+        applyStoredUA(job.userId, job.token);
         const results = await runAccount({ token: job.token, log, onlyIds: job.onlyIds });
         const done = results.filter((r) => r.status === "claimed").length;
         const manual = results.filter((r) => r.status === "needs_manual");
@@ -633,7 +657,9 @@ client.on("interactionCreate", async (i) => {
 
     let results;
     try {
-      results = await claimCompleted(dec(row.blob));
+      const rawTok = dec(row.blob);
+      applyStoredUA(i.user.id, rawTok);
+      results = await claimCompleted(rawTok);
     } catch (e) {
       return i.editReply(`Claim failed: ${e.message}`);
     }
@@ -674,6 +700,7 @@ client.on("interactionCreate", async (i) => {
     }
 
     const token = dec(row.blob);
+    applyStoredUA(i.user.id, token);
     let items, excludedCount;
     try {
       ({ items, excludedCount } = await listQuests(token));
@@ -755,26 +782,27 @@ client.on("interactionCreate", async (i) => {
 
   const token = sub.fields.getTextInputValue("value").trim();
 
-  try {
-    const me = await fetch("https://discord.com/api/v9/users/@me", {
-      headers: discordHeaders(token),
-    });
+  const tokId = tokenUserId(token);
+  if (!tokId) {
+    return sub.reply({ ephemeral: true, content: "That doesn't look like a Discord token — copy the whole Authorization value." });
+  }
 
-    if (!me.ok) throw new Error("invalid token");
-    const data = await me.json();
+  try {
     questNotifications.monitor.disableForSource(i.user.id, "Monitoring account was re-linked. Enable quest alerts again to take a fresh baseline.");
 
     db.prepare(
-      "INSERT INTO tokens (user_id, blob, added_at) VALUES (?, ?, ?) " +
-      "ON CONFLICT(user_id) DO UPDATE SET blob = excluded.blob, added_at = excluded.added_at",
+      "INSERT INTO tokens (user_id, blob, added_at, ua) VALUES (?, ?, ?, NULL) " +
+      "ON CONFLICT(user_id) DO UPDATE SET blob = excluded.blob, added_at = excluded.added_at, ua = excluded.ua",
     ).run(i.user.id, enc(token), Date.now());
 
     await sub.reply({
       ephemeral: true,
-      content: `Linked as **${data.username}**. Run with \`/quests run\`. If this account supplied server alerts, re-enable them with \`/quests notify enable\`.`,
+      content:
+        `Linked **${tokId}**.\n` +
+        "Open the Questify dashboard in the **same browser** you copied the token from — that binds its client identity — then run `/quests run`.",
     });
   } catch {
-    await sub.reply({ ephemeral: true, content: "Token rejected - check you copied the whole value." });
+    await sub.reply({ ephemeral: true, content: "Could not store that token. Try copying it again." });
   }
 });
 
