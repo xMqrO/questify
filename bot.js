@@ -10,6 +10,7 @@ import {
   ThumbnailBuilder, MessageFlags, SeparatorSpacingSize,
 } from "discord.js";
 import { runAccount, listQuests, claimCompleted } from "./quest-core.js";
+import { discordHeaders } from "./discord-client.js";
 import { runGameTime, runPlayedGames, runHypesquad } from "./badge-core.js";
 import { addQuestNotificationCommands, createQuestNotifications } from "./quest-notifications.js";
 import { captureLogs, startDashboard } from "./dashboard.js";
@@ -756,7 +757,7 @@ client.on("interactionCreate", async (i) => {
 
   try {
     const me = await fetch("https://discord.com/api/v9/users/@me", {
-      headers: { Authorization: token },
+      headers: discordHeaders(token),
     });
 
     if (!me.ok) throw new Error("invalid token");

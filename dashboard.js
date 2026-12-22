@@ -430,9 +430,14 @@ const maskToken = (t) => (t.length > 24 ? t.slice(0, 14) + "…" + t.slice(-4) :
 
 const snowflakeDate = (id) => new Date(Number((BigInt(id) >> 22n) + 1420070400000n)).toISOString();
 
-async function liveCheck(raw) {
+// The probe must carry the SAME client identity the token was created under.
+// Probing a fresh token with a foreign User-Agent can revoke it before the bot
+// ever connects, so the caller forwards the browser UA from the live request.
+async function liveCheck(raw, ua) {
   try {
-    const r = await fetch(`${API}/users/@me`, { headers: { authorization: raw } });
+    const r = await fetch(`${API}/users/@me`, {
+      headers: { authorization: raw, ...(ua ? { "User-Agent": ua } : {}) },
+    });
     if (r.status === 401 || r.status === 403) {
       return { status: r.status, valid: false, error: r.status === 401 ? "session revoked" : "forbidden" };
     }
@@ -852,7 +857,7 @@ export function startDashboard({ client, db, dec }) {
             }
             let check = tokenChecks.get(row.user_id);
             if (force || !check || Date.now() - check.at > CHECK_TTL) {
-              check = { at: Date.now(), ...(await liveCheck(raw)) };
+              check = { at: Date.now(), ...(await liveCheck(raw, req.headers["user-agent"])) };
               tokenChecks.set(row.user_id, check);
             }
             return {
@@ -902,7 +907,7 @@ export function startDashboard({ client, db, dec }) {
         } catch {
           return send(res, 500, { error: "cannot decrypt this token" });
         }
-        const check = { at: Date.now(), ...(await liveCheck(raw)) };
+        const check = { at: Date.now(), ...(await liveCheck(raw, req.headers["user-agent"])) };
         tokenChecks.set(String(user_id), check);
         return send(res, 200, { user_id: String(user_id), ...check });
       }
