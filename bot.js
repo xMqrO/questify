@@ -250,9 +250,14 @@ function pump(client) {
               : ""),
         }).catch(() => {});
       } catch (e) {
+        // NEVER delete a token on a run error. A single quest can return 401
+        // Unauthorized (e.g. a game quest that needs the real game client) while
+        // the token itself is perfectly valid. Deleting here destroyed good
+        // tokens. Just report it; the dashboard re-check owns validity.
         if (e.fatal || e.status === 401) {
-          db.prepare("DELETE FROM tokens WHERE user_id = ?").run(job.userId);
-          await user?.send("Your token is dead - re-link with `/quests link`.").catch(() => {});
+          await user?.send(
+            "Run stopped: Discord returned **Unauthorized** for a request. The token was **not** deleted. Open the dashboard and press Re-check — if it shows invalid, re-link with `/quests link`.",
+          ).catch(() => {});
         } else {
           await user?.send(`Run failed: ${e.message}`).catch(() => {});
         }

@@ -595,7 +595,8 @@ export async function runAccount({ token, log, onlyIds }) {
     } catch (e) {
       results.push({ id: quest.id, name: task.name, status: "failed", error: e.message });
       log(`failed - ${task.name}: ${e.message}`);
-      if (e.status === 401) aborted = true;
+      // A 401 from one quest's task does not mean the token is dead (some game
+      // quests reject headless heartbeats). Keep going; the rest may succeed.
     }
   };
 
