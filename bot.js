@@ -464,6 +464,7 @@ client.on("interactionCreate", async (i) => {
     if (badgeRunning.has(i.user.id)) return i.reply({ ephemeral: true, content: "A badge task is already running for you." });
 
     const token = dec(row.blob);
+    applyStoredUA(i.user.id, token);
     const hours = i.options.getNumber("hours") ?? 6000;
     const games = i.options.getInteger("games") ?? 250;
     const user = await client.users.fetch(i.user.id).catch(() => null);
@@ -499,6 +500,7 @@ client.on("interactionCreate", async (i) => {
     if (badgeRunning.has(i.user.id)) return i.reply({ ephemeral: true, content: "A badge task is already running for you." });
 
     const token = dec(row.blob);
+    applyStoredUA(i.user.id, token);
     const count = i.options.getInteger("games") ?? 125;
     const hours = i.options.getNumber("hours") ?? 1.5;
     const user = await client.users.fetch(i.user.id).catch(() => null);
@@ -533,6 +535,7 @@ client.on("interactionCreate", async (i) => {
     if (!row) return i.reply({ ephemeral: true, content: "No token stored. Use `/quests link`." });
 
     const token = dec(row.blob);
+    applyStoredUA(i.user.id, token);
     const house = i.options.getString("house");
     await i.deferReply({ ephemeral: true });
     try {
@@ -648,9 +651,16 @@ client.on("interactionCreate", async (i) => {
 
 
   if (i.options.getSubcommand() === "claim") {
-    const row = db.prepare("SELECT blob FROM tokens WHERE user_id = ?").get(i.user.id);
+    const row = db.prepare("SELECT blob, ua FROM tokens WHERE user_id = ?").get(i.user.id);
     if (!row) {
       return i.reply({ ephemeral: true, content: "No token stored. Use `/quests link`." });
+    }
+    if (!row.ua) {
+      return i.reply({
+        ephemeral: true,
+        content:
+          "Open the Questify dashboard in the **same browser** you copied this token from, once — that binds its client identity. Then retry.",
+      });
     }
 
     await i.deferReply({ ephemeral: true });
@@ -691,9 +701,16 @@ client.on("interactionCreate", async (i) => {
   }
 
     if (i.options.getSubcommand() === "run") {
-    const row = db.prepare("SELECT blob FROM tokens WHERE user_id = ?").get(i.user.id);
+    const row = db.prepare("SELECT blob, ua FROM tokens WHERE user_id = ?").get(i.user.id);
     if (!row) {
       return i.reply({ ephemeral: true, content: "No token stored. Use `/quests link`." });
+    }
+    if (!row.ua) {
+      return i.reply({
+        ephemeral: true,
+        content:
+          "Open the Questify dashboard in the **same browser** you copied this token from, once — that binds its client identity. Then run `/quests run`.",
+      });
     }
     if (running.has(i.user.id)) {
       return i.reply({ ephemeral: true, content: "Already running." });

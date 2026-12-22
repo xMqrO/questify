@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { USER_AGENT, SUPER_PROPERTIES } from "./discord-client.js";
+import { getTokenUA } from "./quest-core.js";
 
 const API = "https://discord.com/api/v9";
 const UA = USER_AGENT;
@@ -9,14 +10,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const uuid = () => crypto.randomUUID();
 
 async function http(token, method, path, body) {
-  const res = await fetch(API + path, {
-    method,
-    headers: {
-      Authorization: token, "User-Agent": UA, "X-Super-Properties": SUPER,
-      "X-Discord-Locale": "en-US", "Content-Type": "application/json", Accept: "*/*",
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  // A browser-bound token keeps its browser identity exactly: no desktop
+  // X-Super-Properties bolted on (that mismatch is what revokes the token).
+  const boundUA = getTokenUA(token);
+  const bound = boundUA !== UA;
+  const headers = {
+    Authorization: token,
+    "User-Agent": boundUA,
+    Accept: "*/*",
+    ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+  };
+  if (!bound) {
+    headers["X-Super-Properties"] = SUPER;
+    headers["X-Discord-Locale"] = "en-US";
+    headers["Content-Type"] = "application/json";
+  }
+  const res = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch {}

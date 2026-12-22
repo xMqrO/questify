@@ -89,18 +89,29 @@ class HttpError extends Error {
 async function req(token, method, path, body, attempt = 0) {
   await throttle(token);
 
+  // If this token was bound to a browser UA, present EXACTLY that browser's
+  // identity: Authorization + User-Agent + standard request headers only.
+  // Bolting X-Super-Properties / desktop client headers onto a browser UA is
+  // itself a "client identity mismatch" and gets the token revoked. The
+  // dashboard probe survived precisely because it sent nothing but those two.
+  const boundUA = tokenUA.get(token);
+  const headers = {
+    Authorization: token,
+    "User-Agent": boundUA || UA,
+    Accept: "*/*",
+    "Accept-Language": "en-US,en;q=0.9",
+    ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+  };
+  if (!boundUA) {
+    headers["X-Super-Properties"] = SUPER;
+    headers["X-Discord-Locale"] = "en-US";
+    headers["X-Discord-Timezone"] = "Europe/London";
+    headers["Content-Type"] = "application/json";
+  }
+
   const res = await fetch(API + path, {
     method,
-    headers: {
-      Authorization: token,
-      "User-Agent": tokenUA.get(token) || UA,
-      "X-Super-Properties": SUPER,
-      "X-Discord-Locale": "en-US",
-      "X-Discord-Timezone": "Europe/London",
-      "Content-Type": "application/json",
-      Accept: "*/*",
-      "Accept-Language": "en-US,en;q=0.9",
-    },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 

@@ -1,4 +1,5 @@
-import { discordHeaders } from "./discord-client.js";
+import { discordHeaders, USER_AGENT } from "./discord-client.js";
+import { getTokenUA } from "./quest-core.js";
 
 const QUEST_FEED_URL = "https://discord.com/api/v9/quests/@me";
 
@@ -48,9 +49,14 @@ export async function fetchQuestFeed(token, { fetchImpl = globalThis.fetch } = {
     throw Object.assign(new Error("No quest source account is linked."), { fatal: true });
   }
 
+  const boundUA = getTokenUA(token);
+  const headers = boundUA !== USER_AGENT
+    ? { Authorization: token, "User-Agent": boundUA, Accept: "application/json" }
+    : discordHeaders(token, { Accept: "application/json" });
+
   const response = await fetchImpl(QUEST_FEED_URL, {
     method: "GET",
-    headers: discordHeaders(token, { Accept: "application/json" }),
+    headers,
     signal: AbortSignal.timeout(20_000),
     redirect: "error",
   });
